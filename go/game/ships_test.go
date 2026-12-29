@@ -131,3 +131,24 @@ func clampDot(v float64) float64 {
 	}
 	return v
 }
+
+// The yard must judge the hold of the hull being bought with the bays fitted now:
+// a cargo expansion counts for the new hull as much as for the old one.
+func TestShipyardCountsTheCargoExpansion(t *testing.T) {
+	g := newGameMode(ModeAdvanced)
+	g.Cmd.Ship = "python"
+	g.Cmd.Equip["largebay"] = true
+	g.Cmd.Equip["cargobay2"] = true
+	g.Cmd.Cash = 1000000
+	g.Cmd.CargoCap = g.CargoCapacity()
+	g.Cmd.Cargo = map[int]int{0: 40} // fits in the new hull (20+15+25 = 60), not in 20+15
+	if CargoUsed(g.Cmd) > 60 {
+		t.Fatalf("test setup: %d tonnes do not fit the new hull", CargoUsed(g.Cmd))
+	}
+	if !g.BuyShip("cobra3") {
+		t.Fatal("refused a hull that would hold the cargo")
+	}
+	if g.CargoCapacity() != 60 {
+		t.Fatalf("capacity after the trade: %d, want 60", g.CargoCapacity())
+	}
+}

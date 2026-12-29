@@ -775,6 +775,8 @@ var ru = map[string]string{
 	"CARGO":                           "ТРЮМ",
 	"COMMODITY":                       "ТОВАР",
 	"QTY":                             "КОЛ-ВО",
+	"HOLD":                            "ТРЮМ",
+	"CONTRACT":                        "КОНТРАКТ",
 	"TECH LEVEL":                      "ТЕХ. УРОВЕНЬ",
 	"RADIUS":                          "РАДИУС",
 	"FEE":                             "СБОР",

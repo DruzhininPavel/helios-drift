@@ -678,7 +678,9 @@ func (g *Game) Refuel() {
 			return
 		}
 		cmd.Fuel = math.Round((cmd.Fuel+canBuy)*10) / 10
-		g.Note(LogFuel, "", int(math.Round(need*10))/10, -cmd.Cash)
+		// the journal says what was actually poured in, not what the tank needed:
+		// truncation, so it never claims more litres than the pilot got
+		g.Note(LogFuel, "", int(canBuy), -cmd.Cash)
 		cmd.Cash = 0
 		g.Message("PARTIAL REFUEL", "info")
 		return

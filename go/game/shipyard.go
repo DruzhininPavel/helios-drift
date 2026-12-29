@@ -45,7 +45,13 @@ func (g *Game) Ship() ShipClass { return ShipFor(g.Cmd.Ship) }
 
 // CargoCapacity is the hold size of the current hull plus any cargo bay.
 func (g *Game) CargoCapacity() int {
-	n := g.Ship().Cargo
+	return g.cargoCapacityFor(g.Ship())
+}
+
+// cargoCapacityFor is the hold a given hull would have with the bays fitted now: the
+// yard has to ask about the hull being bought, not the one being flown.
+func (g *Game) cargoCapacityFor(s ShipClass) int {
+	n := s.Cargo
 	if g.Cmd.Equip["largebay"] {
 		n += 15
 	}
@@ -78,7 +84,7 @@ func (g *Game) BuyShip(id string) bool {
 		g.Message("NOT ENOUGH CREDITS", "bad")
 		return false
 	}
-	if CargoUsed(*cmd) > want.Cargo+boolInt(cmd.Equip["largebay"], 15) {
+	if CargoUsed(*cmd) > g.cargoCapacityFor(want) {
 		g.Message("SELL CARGO FIRST", "bad")
 		return false
 	}

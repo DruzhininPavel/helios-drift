@@ -88,3 +88,25 @@ func TestTankWidensTheJumpRange(t *testing.T) {
 		t.Fatal("the long range tank did not reach a system eight light years out")
 	}
 }
+
+// A partial refuel pours in what the purse covers; the journal has to say that
+// number, not the size of the hole in the tank.
+func TestPartialRefuelLogsWhatWasBought(t *testing.T) {
+	g := newGameMode(ModeAdvanced)
+	g.Cmd.Fuel = 1.0
+	g.Cmd.Cash = 5.0 // 2.5 light years at two credits
+	g.Refuel()
+	if g.Cmd.Fuel < 3.4 || g.Cmd.Fuel > 3.6 {
+		t.Fatalf("fuel after a partial refuel: %.2f, want 3.5", g.Cmd.Fuel)
+	}
+	if g.Cmd.Cash != 0 {
+		t.Fatalf("cash left: %.0f, want 0", g.Cmd.Cash)
+	}
+	last := g.Cmd.Log[len(g.Cmd.Log)-1]
+	if last.Kind != LogFuel {
+		t.Fatalf("last entry is %s, want %s", last.Kind, LogFuel)
+	}
+	if last.N > 3 {
+		t.Fatalf("journal claims %d LY, only 2.5 were bought", last.N)
+	}
+}
