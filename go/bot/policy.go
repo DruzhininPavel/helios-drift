@@ -244,6 +244,16 @@ func (t *Trader) docked(g *game.Game) []Event {
 func (t *Trader) flying(g *game.Game, frame int) ([]Event, game.InputState) {
 	var ev []Event
 
+	// witchspace: there is no station to dock at and nothing to do but jump out.
+	// The policy used to read the campaign target as "already here" and sit in
+	// the swarm with the guns going until the hull came apart
+	if w := g.World; w != nil && w.Witchspace {
+		if hop, ok := t.witchHop(g); ok && g.Hyperspace(hop) {
+			ev = append(ev, Event{Kind: "hyper", A: hop})
+		}
+		return ev, game.InputState{}
+	}
+
 	// a hostile on the scope comes first: nothing else matters while it is
 	// shooting, and the docking computer has to be switched off to fight
 	if foe := t.nearestFoe(g); foe != nil {
@@ -609,6 +619,27 @@ func equipIndex(id string) int {
 		}
 	}
 	return -1
+}
+
+// witchHop is the jump out of witchspace: any system the tank can reach, the nearest
+// one first.
+func (t *Trader) witchHop(g *game.Game) (int, bool) {
+	gal := galaxy.Get(g.Cmd.Galaxy)
+	from := gal.Systems[g.Cmd.System]
+	best, bestD := -1, math.MaxFloat64
+	for _, s := range gal.Systems {
+		d := galaxy.Distance(from, s)
+		if d <= 0.5 || d > g.Cmd.Fuel {
+			continue
+		}
+		if d < bestD {
+			best, bestD = s.ID, d
+		}
+	}
+	if best < 0 {
+		return 0, false
+	}
+	return best, true
 }
 
 // nextHop picks the jump that gets the ship closest to the destination, so a

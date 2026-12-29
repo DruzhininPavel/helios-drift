@@ -20,7 +20,14 @@ func TestHumanModeDwellsAtStations(t *testing.T) {
 		pol.Human = human
 		sc := Run(g, 60*60*6, pol)
 		docked := float64(sc.Report.States["docked"])
-		return docked / float64(sc.Report.Frames)
+		// a misjump (three chances in a hundred a jump) drops the run into a swarm
+		// with a tank too low to leave it, and a dead commander's screen is not a
+		// pace: the share is taken over the time spent playing, not on the slab
+		alive := float64(sc.Report.Frames - sc.Report.States["dead"])
+		if alive < 1 {
+			alive = 1
+		}
+		return docked / alive
 	}
 	fast, human := share(false), share(true)
 	t.Logf("docked share: speedrun %.1f%%, human %.1f%%", fast*100, human*100)

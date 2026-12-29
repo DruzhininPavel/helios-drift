@@ -60,7 +60,12 @@ type Sel struct {
 	DiaryScroll int
 	// SlotConfirm is set while the save screen waits for a second Enter to
 	// overwrite, or a second Delete to erase.
-	SlotConfirm   bool
+	SlotConfirm bool
+	// PauseOpt is the row picked in the pause menu (RESUME, HANDBOOK, MAIN MENU)
+	// and DeadSel the row picked on the death screen: both screens are lists a
+	// pad has to be able to walk.
+	PauseOpt      int
+	DeadSel       int
 	PrevState     string
 	PrevScreen    string
 	PadTestFrom   string
@@ -1068,16 +1073,31 @@ func gameOver(fb *render.FB) {
 	}
 	items := []string{first, lang.T("LOAD A COMMANDER"), lang.T("MAIN MENU")}
 	const numX, labelX = 96, 114
+	if S.DeadSel < 0 || S.DeadSel > 2 {
+		S.DeadSel = 0
+	}
 	for i, it := range items {
 		y := 148 + i*12
+		disabled := i == 0 && !g.HasSnapshot()
+		sel := S.DeadSel == i
+		if sel {
+			fb.FillRect(88, y-2, 272, y+9, render.RGB(0x12384f))
+		}
 		numCol, labelCol := ColYellow, ColText
-		if i == 0 && !g.HasSnapshot() {
+		if disabled {
 			numCol, labelCol = render.RGB(0x2d4a5c), render.RGB(0x2d4a5c)
+		}
+		if sel && !disabled {
+			labelCol = ColYellow
+		}
+		// the cursor: a pad has no digits, so the row it is on has to be visible
+		if sel {
+			fb.Text(">", numX-10, y, ColYellow, 1)
 		}
 		fb.Text(itoa(i+1), numX, y, numCol, 1)
 		fb.Text(clip(it, 33), labelX, y, labelCol, 1)
 	}
-	Hint = "1/2/3 CHOOSE"
+	Hint = "UP/DOWN + ENTER   1/2/3 CHOOSE"
 	fb.FillRect(0, 211, 319, 223, render.RGB(0x08131f))
 	fb.HLine(0, 319, 211, ColFrame)
 	fb.TextC(Hint, 160, 215, ColDim, 1)

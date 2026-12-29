@@ -64,6 +64,46 @@ func (g *Game) StateHash() uint64 {
 	i(c.Campaign.Stage)
 	i(c.Campaign.Target)
 	i(c.Campaign.Galaxy)
+	i(c.Campaign.Kills)
+	if c.Campaign.Delivered {
+		i(1)
+	} else {
+		i(0)
+	}
+	// the rest of what decides how a run goes: the gun, the rack, the paperwork,
+	// the flags. Two runs that differ only here used to hash the same
+	i(c.Laser)
+	i(c.Missiles)
+	i(c.Bombs)
+	i(c.Papers)
+	i(c.Boxes)
+	s(c.Audit)
+	s(c.Ending)
+	i(c.LicenseSys)
+	i(c.LicenseGalaxy)
+	i(len(c.Contracts))
+	for _, ct := range c.Contracts {
+		s(ct.Kind)
+		i(ct.System)
+		i(ct.Galaxy)
+		i(ct.Qty)
+		i(ct.Done)
+		i(ct.Due)
+		i(ct.Pay)
+	}
+	flags := make([]string, 0, len(c.Flags))
+	for k := range c.Flags {
+		flags = append(flags, k)
+	}
+	sort.Strings(flags)
+	for _, k := range flags {
+		s(k)
+		if c.Flags[k] {
+			i(1)
+		} else {
+			i(0)
+		}
+	}
 
 	// maps are ordered before hashing, or the result would change run to run
 	goods := make([]int, 0, len(c.Cargo))
@@ -82,6 +122,12 @@ func (g *Game) StateHash() uint64 {
 	sort.Strings(equip)
 	for _, k := range equip {
 		s(k)
+		// the value matters: firing the escape capsule flips a bool, not the key list
+		if c.Equip[k] {
+			i(1)
+		} else {
+			i(0)
+		}
 	}
 
 	p := &g.Player

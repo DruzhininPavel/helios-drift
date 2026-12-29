@@ -103,7 +103,7 @@ func docked(fb *render.FB) {
 func stationMenu(fb *render.FB) {
 	g := game.G
 	cmd := g.Cmd
-	Hint = "UP/DOWN   ENTER CONFIRM   F REFUEL   Q MAIN MENU"
+	Hint = "UP/DN  ENTER  F REFUEL  Q/ESC MENU"
 
 	// left: commander sheet
 	plate(fb, 8, 16, 152, 168, "COMMANDER "+cmd.Name)
@@ -297,7 +297,7 @@ func missionScreen(fb *render.FB) {
 func marketScreen(fb *render.FB) {
 	g := game.G
 	cmd := g.Cmd
-	Hint = "UP/DN  B BUY  S SELL  SHIFT+ 10  ESC"
+	Hint = "UP/DN  ENTER BUY  B BUY  S SELL  ESC"
 	plate(fb, 4, 18, 312, 190, "GALACTIC MARKET")
 	fb.Text("COMMODITY", 12, 30, ColDim, 1)
 	fb.TextR(lang.T("SELL"), 150, 30, ColDim, 1)
@@ -360,12 +360,15 @@ func marketScreen(fb *render.FB) {
 		if qty < 1 {
 			qty = 1
 		}
-		unit, total := m.Price, qty*m.Price
+		unit, total := g.UnitBuy(S.Market), 0
 		label := lang.T("BUY")
 		if selling {
-			unit, total = m.Sell, qty*m.Sell
+			unit = g.UnitSell(S.Market)
 			label = lang.T("SELL")
 		}
+		// the same unit the till will charge: the prompt used to quote the list
+		// price while Buy applied the licence and the ending bonus
+		total = qty * unit
 		// full width: a narrower box left the ends of the rows sticking out from
 		// under its borders, cut mid-word
 		// the rows are twelve pixels apart from 44, so the box starts on a gap:
@@ -378,7 +381,7 @@ func marketScreen(fb *render.FB) {
 		fb.TextC(itoa(unit)+" CR X "+itoa(qty)+" = "+itoa(total)+" CR", 160, 150, ColGreen, 1)
 		fb.TextC(lang.T("MAX")+" "+itoa(maxQty), 160, 162, ColDim, 1)
 		fb.TextC(lang.T("UP/DOWN  ENTER  ESC"), 160, 174, ColDim, 1)
-		Hint = "UP/DOWN  AMOUNT   ENTER  ESC"
+		Hint = "UP/DN  L/R BUY-SELL  ENTER  ESC"
 		return
 	}
 
@@ -810,6 +813,12 @@ func pauseRows() [][2]string {
 	return rows
 }
 
+// pauseOptions is the pause menu in order: a gamepad has no H and no Q, and
+// without a list the only thing it could do on this screen was switch the pause off.
+func pauseOptions() []string {
+	return []string{"RESUME", "HANDBOOK", "MAIN MENU"}
+}
+
 func pauseScreen(fb *render.FB) {
 	chrome(fb, "PAUSED")
 	plate(fb, 8, 18, 304, 176, "FLIGHT CONTROLS")
@@ -822,7 +831,26 @@ func pauseScreen(fb *render.FB) {
 		fb.Text(r[0], xk, y, ColYellow, 1)
 		fb.Text(r[1], xk+46, y, ColText, 1)
 	}
-	Hint = "ESC RESUME   H HANDBOOK   Q MAIN MENU"
+	opts := pauseOptions()
+	if S.PauseOpt < 0 || S.PauseOpt >= len(opts) {
+		S.PauseOpt = 0
+	}
+	total := 0
+	for _, o := range opts {
+		total += render.TextWidth(o, 1) + 14
+	}
+	x := (320 - (total - 14)) / 2
+	for i, o := range opts {
+		w := render.TextWidth(o, 1)
+		col := ColDim
+		if S.PauseOpt == i {
+			fb.FillRect(x-4, 165, x+w+4, 181, render.RGB(0x12384f))
+			col = ColYellow
+		}
+		fb.Text(o, x, 169, col, 1)
+		x += w + 14
+	}
+	Hint = "ESC RESUME   LEFT/RIGHT AND ENTER   H Q"
 }
 
 // Key handles a key press; returns true when consumed.
@@ -921,23 +949,21 @@ func Key(k string) bool {
 		}
 		return true
 	case "dead":
+		if S.DeadSel < 0 || S.DeadSel > 2 {
+			S.DeadSel = 0
+		}
 		switch k {
-		case "1":
-			if g.Respawn() {
-				DropSession()
-			} else {
-				g.Message("NO AUTOSAVE TO COME BACK TO", "bad")
-			}
-		case "2":
-			if game.SaveExists() {
-				openSlots(false)
-			} else {
-				g.Message("NO SAVED COMMANDER", "bad")
-			}
-		case "3", "Enter", "Escape":
-			DropSession()
-			g.State = "title"
-			g.Screen = "launch"
+		case "ArrowUp":
+			S.DeadSel = (S.DeadSel + 2) % 3
+		case "ArrowDown":
+			S.DeadSel = (S.DeadSel + 1) % 3
+		case "1", "2", "3":
+			deadChoose(int(k[0] - '1'))
+		case "Enter":
+			// the row the cursor is on: the pad has no digits
+			deadChoose(S.DeadSel)
+		case "Escape":
+			deadChoose(2)
 		}
 		return true
 	case "docked":
@@ -946,6 +972,30 @@ func Key(k string) bool {
 		return flightKey(k)
 	}
 	return false
+}
+
+// deadChoose runs one row off the death screen: 0 come back to the last station,
+// 1 load a slot, 2 the main menu. The digits and the pad's Enter both land here.
+func deadChoose(i int) {
+	g := game.G
+	switch i {
+	case 0:
+		if g.Respawn() {
+			DropSession()
+		} else {
+			g.Message("NO AUTOSAVE TO COME BACK TO", "bad")
+		}
+	case 1:
+		if game.SaveExists() {
+			openSlots(false)
+		} else {
+			g.Message("NO SAVED COMMANDER", "bad")
+		}
+	default:
+		DropSession()
+		g.State = "title"
+		g.Screen = "launch"
+	}
 }
 
 func dockedKey(k string) bool {
@@ -970,6 +1020,20 @@ func dockedKey(k string) bool {
 		case "f":
 			g.Refuel()
 			return true
+		case "c":
+			// the chart and the sheet have buttons of their own on the pad: the
+			// same hotkeys do here what the menu rows do
+			g.Screen = "chart"
+			S.ChartCursor = g.Cmd.System
+			return true
+		case "v":
+			g.Screen = "status"
+			return true
+		case "Escape":
+			// back out of the station all the way: B on a pad is the only way
+			// out to the title from here, and the autosave is already taken
+			QuitToTitle()
+			return true
 		case "1", "2", "3", "4", "5", "6", "7", "8", "9", "0":
 			// a hotkey means "this row, confirmed": the digit on screen is the
 			// digit that works, whatever order the services are in
@@ -991,6 +1055,9 @@ func dockedKey(k string) bool {
 			case "BUY / SELL CARGO":
 				g.Screen = "market"
 				S.MarketMode = ""
+				// the crate row only exists while the crate is aboard: a cursor left
+				// on it pointed at nothing after the crate was delivered
+				S.Market = 0
 			case "EQUIP SHIP":
 				g.Screen = "equip"
 				// the list depends on the station's tech: a cursor left on the last
@@ -1091,6 +1158,24 @@ func dockedKey(k string) bool {
 					}
 				}
 				S.MarketMode = ""
+			case "ArrowLeft", "ArrowRight":
+				// the prompt goes both ways: a pad has one accept button and no
+				// S, so the side of the trade is picked with the arrows
+				want := "sell"
+				if S.MarketMode == "sell" {
+					want = "buy"
+				}
+				if S.Market >= len(g.Market) {
+					break
+				}
+				if marketMax(S.Market, want == "sell") > 0 {
+					S.MarketMode = want
+					S.MarketQty = 1
+				} else if want == "sell" {
+					g.Message("NOTHING TO SELL", "bad")
+				} else {
+					g.Message("CANNOT BUY", "bad")
+				}
 			}
 			if max := marketMax(S.Market, S.MarketMode == "sell"); max > 0 {
 				if S.MarketQty > max {
@@ -1107,6 +1192,21 @@ func dockedKey(k string) bool {
 			S.Market = (S.Market + marketRows() - 1) % marketRows()
 		case "ArrowDown":
 			S.Market = (S.Market + 1) % marketRows()
+		case "Enter":
+			// one button that does the sensible thing: buy when there is anything
+			// to buy, sell when there is only something to sell. A pad has no B
+			// and no S
+			if S.Market >= len(g.Market) {
+				g.Message("OWNER IS THE HOLDER", "bad")
+				return true
+			}
+			if marketMax(S.Market, false) > 0 {
+				S.MarketMode, S.MarketQty = "buy", 1
+			} else if marketMax(S.Market, true) > 0 {
+				S.MarketMode, S.MarketQty = "sell", 1
+			} else {
+				g.Message("CANNOT BUY", "bad")
+			}
 		case "b", "B", "s", "S":
 			if S.Market >= len(g.Market) {
 				// the crate is owned by whoever holds it
@@ -1187,6 +1287,7 @@ func flightKey(k string) bool {
 		return true
 	case "Escape":
 		g.Overlay = "pause"
+		S.PauseOpt = 0
 		return true
 	case "m":
 		g.FireMissile()
@@ -1228,6 +1329,33 @@ func overlayKey(k string) bool {
 		S.PrevScreen = g.Screen
 		g.Screen = "help"
 		return true
+	}
+	if g.Overlay == "pause" {
+		// the same three rows the screen draws: a pad picks with the arrows and
+		// Enter, a keyboard still has Esc, H and Q
+		opts := pauseOptions()
+		switch k {
+		case "ArrowLeft":
+			S.PauseOpt = (S.PauseOpt + len(opts) - 1) % len(opts)
+			return true
+		case "ArrowRight":
+			S.PauseOpt = (S.PauseOpt + 1) % len(opts)
+			return true
+		case "Enter":
+			if S.PauseOpt < 0 || S.PauseOpt >= len(opts) {
+				S.PauseOpt = 0
+			}
+			switch S.PauseOpt {
+			case 0:
+				g.Overlay = ""
+			case 1:
+				S.PrevScreen = g.Screen
+				g.Screen = "help"
+			default:
+				QuitToTitle()
+			}
+			return true
+		}
 	}
 	if g.Overlay == "chart" {
 		gal := galaxy.Get(g.Cmd.Galaxy)
@@ -1729,7 +1857,9 @@ func contractsScreen(fb *render.FB) {
 		} else {
 			label = clip(label, 45)
 		}
-		fb.TextRaw(label, 20, y, col, 1)
+		// a board row is built by the game ("COURIER FOOD x4 TO LAVE 1200 CR 5 DAYS")
+		// and drawn through the translator: TextRaw left the whole board English
+		fb.Text(label, 20, y, col, 1)
 		if tag != "" {
 			fb.TextR(tag, 302, y, ColOrange, 1)
 		}
@@ -1766,7 +1896,7 @@ func contractsScreen(fb *render.FB) {
 	}
 	dy := descTop
 	for i := S.ContractScroll; i < len(lines) && i < S.ContractScroll+maxLines; i++ {
-		fb.TextRaw(lines[i], 12, dy, ColText, 1)
+		fb.Text(lines[i], 12, dy, ColText, 1)
 		dy += lineH
 	}
 	if len(lines) > maxLines {
@@ -1791,7 +1921,7 @@ func contractsScreen(fb *render.FB) {
 	case "active":
 		status = lang.T("CONTRACT ACCEPTED")
 	}
-	fb.TextRaw(status, 12, statusY, ColYellow, 1)
+	fb.Text(status, 12, statusY, ColYellow, 1)
 	Hint = "UP/DOWN SELECT   ENTER ACCEPT   ESC BACK"
 }
 
@@ -1820,6 +1950,15 @@ func contractsKey(k string) bool {
 		return true
 	case "PageUp":
 		S.ContractScroll--
+		return true
+	case "ArrowRight":
+		// the briefing is long and a pad has no page keys
+		S.ContractScroll++
+		return true
+	case "ArrowLeft":
+		if S.ContractScroll > 0 {
+			S.ContractScroll--
+		}
 		return true
 	case "Enter":
 		if n == 0 || S.Contract >= n {
@@ -1924,6 +2063,9 @@ func OpenSlotsForShots(save bool) { openSlots(save) }
 func openSlots(save bool) {
 	S.SlotSave = save
 	S.Slot = 0
+	// a confirmation left over from the last visit used to turn the first Enter
+	// into an overwrite or an erase
+	S.SlotConfirm = false
 	game.G.Screen = "slots"
 }
 
@@ -2923,7 +3065,7 @@ func logScreen(fb *render.FB) {
 		if sel {
 			col = ColYellow
 		}
-		fb.TextRaw(line, 32, y, col, 1)
+		fb.Text(line, 32, y, col, 1)
 		// where it happened: the whole point of a log is knowing the station
 		where := e.Sys
 		if where == "" {
@@ -2968,7 +3110,7 @@ func closingScreen(fb *render.FB) {
 	y := 32
 	for i := S.ClosingScroll; i < len(list) && i < S.ClosingScroll+perPage; i++ {
 		fb.Text(itoa(i+1), 14, y, ColDim, 1)
-		fb.TextRaw(list[i], 32, y, ColText, 1)
+		fb.Text(list[i], 32, y, ColText, 1)
 		y += 12
 	}
 	fb.TextRaw(lang.T("CLOSING NOTICE. NO ACTION CAN BE TAKEN."), 12, 176, ColDim, 1)
@@ -3389,6 +3531,18 @@ func talkKey(k string) bool {
 		if S.TalkScroll > maxTop {
 			S.TalkScroll = maxTop
 		}
+	case "ArrowLeft":
+		// the answers are walked with up and down, so the text is scrolled with
+		// the sides: a pad has no PageUp to read a long speech with
+		S.TalkScroll -= visible
+		if S.TalkScroll < 0 {
+			S.TalkScroll = 0
+		}
+	case "ArrowRight":
+		S.TalkScroll += visible
+		if S.TalkScroll > maxTop {
+			S.TalkScroll = maxTop
+		}
 	default:
 		if len(k) == 1 && k[0] >= '1' && k[0] <= '9' {
 			choose(int(k[0] - '1'))
@@ -3415,10 +3569,7 @@ func marketMax(idx int, sell bool) int {
 	if free := g.Cmd.CargoCap - game.CargoUsed(g.Cmd); free < max {
 		max = free
 	}
-	price := m.Price
-	if g.LicensedHere() {
-		price = int(float64(price) * 0.95)
-	}
+	price := g.UnitBuy(idx)
 	if price > 0 {
 		if afford := int(g.Cmd.Cash) / price; afford < max {
 			max = afford

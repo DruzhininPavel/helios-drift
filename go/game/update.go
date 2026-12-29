@@ -45,6 +45,16 @@ func (g *Game) Update(dt float64) {
 		return
 	}
 	g.Time += dt
+	if g.atmoNote > 0 {
+		g.atmoNote -= dt
+	}
+	// a stranded commander in witchspace: the beacon counts down to a tow or an end
+	if g.World != nil && g.World.Witchspace {
+		g.updateTow(dt)
+		if g.State != "flight" {
+			return
+		}
+	}
 	p := &g.Player
 	cmd := &g.Cmd
 	w := g.World
@@ -120,7 +130,10 @@ func (g *Game) Update(dt float64) {
 		g.PlayerDeath()
 		return
 	} else if dPlanet < w.Planet.Radius*1.18 {
-		g.Message("WARNING: ATMOSPHERE", "bad")
+		if g.atmoNote <= 0 {
+			g.Message("WARNING: ATMOSPHERE", "bad")
+			g.atmoNote = 2.0
+		}
 		g.DamagePlayer(14*dt, true, "laser")
 	}
 	dSun := p.Pos.Sub(w.Sun.Pos).Len()
@@ -361,6 +374,11 @@ func (g *Game) updateEntities(dt float64) {
 				}
 			}
 			if e.Age > 180 {
+				// the crate's own Life wins when it has one: a jettisoned canister
+				// says 240 and used to vanish at 180
+				if e.Life > 0 && e.Age < e.Life {
+					continue
+				}
 				ents = append(ents[:i], ents[i+1:]...)
 			}
 			continue
@@ -627,6 +645,27 @@ func CargoUsed(c Commander) int {
 
 // ---------------------------------------------------------------- trade
 
+// UnitBuy is what one tonne actually costs at this market: the licence discount and
+// the bonus after an ending included. The prompt and the till ask the same question.
+func (g *Game) UnitBuy(idx int) int {
+	if idx < 0 || idx >= len(g.Market) {
+		return 0
+	}
+	price := g.Market[idx].Price
+	if g.LicensedHere() {
+		price = int(math.Round(float64(price) * 0.95))
+	}
+	return int(math.Round(float64(price) * g.buyBonus()))
+}
+
+// UnitSell is what the market pays for one tonne, owner's cut included.
+func (g *Game) UnitSell(idx int) int {
+	if idx < 0 || idx >= len(g.Market) {
+		return 0
+	}
+	return int(math.Round(float64(g.Market[idx].Sell) * g.sellBonus()))
+}
+
 func (g *Game) Buy(idx, qty int) {
 	cmd := &g.Cmd
 	if idx < 0 || idx >= len(g.Market) {
@@ -635,11 +674,7 @@ func (g *Game) Buy(idx, qty int) {
 	m := &g.Market[idx]
 	// a licence bought off the convoy is a standing arrangement: five per cent
 	// off everything this pilot buys from now on
-	price := m.Price
-	if g.LicensedHere() {
-		price = int(math.Round(float64(price) * 0.95))
-	}
-	price = int(math.Round(float64(price) * g.buyBonus()))
+	price := g.UnitBuy(idx)
 	free := cmd.CargoCap - CargoUsed(*cmd)
 	if qty > m.Qty {
 		qty = m.Qty
@@ -678,7 +713,7 @@ func (g *Game) Sell(idx, qty int) {
 		return
 	}
 	// an owner takes a cut of what leaves his sector
-	unit := int(math.Round(float64(m.Sell) * g.sellBonus()))
+	unit := g.UnitSell(idx)
 	cmd.Cash += float64(qty * unit)
 	cmd.Cargo[idx] = have - qty
 	m.Qty += qty

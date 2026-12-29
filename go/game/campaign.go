@@ -320,7 +320,13 @@ func (g *Game) AcceptCampaign() bool {
 		g.Cmd.Papers += q.Papers
 	}
 	g.Cmd.Campaign.Active = true
-	g.Cmd.Campaign.Target = g.missionTarget()
+	// the board already named the system when it rolled the offer: accepting takes
+	// that one, so what is read on the board is where the marker goes
+	target := g.missionTarget()
+	if g.OfferTarget >= 0 && g.OfferTarget < len(galaxy.Get(g.Cmd.Galaxy).Systems) {
+		target = g.OfferTarget
+	}
+	g.Cmd.Campaign.Target = target
 	g.Cmd.Campaign.Galaxy = g.Cmd.Galaxy
 	// a fresh stage starts with nothing counted and nothing delivered
 	g.Cmd.Campaign.Kills = 0
@@ -361,6 +367,21 @@ func (g *Game) campaignTarget() (int, int, bool) {
 	return c.Target, c.Galaxy, true
 }
 
+// campaignTalkAt finds the campaign stage a counter conversation belongs to.
+func campaignTalkAt(nodeID string) (int, bool) {
+	for i, q := range campaignQuests {
+		if q.Talk == nodeID {
+			return i, true
+		}
+		for _, v := range q.Variants {
+			if v.Node == nodeID {
+				return i, true
+			}
+		}
+	}
+	return -1, false
+}
+
 // campaignArrive spawns the stage opposition when the target system is reached.
 func (g *Game) campaignArrive() {
 	c := &g.Cmd.Campaign
@@ -375,6 +396,11 @@ func (g *Game) campaignArrive() {
 	// a question, not the arrival itself
 	if q.Talk != "" {
 		if g.Cmd.Flags["SPOKEN_"+q.Tag] {
+			return
+		}
+		// the pilot may have answered, flown away and come back: an answered
+		// question is not asked twice
+		if g.Cmd.Flags["ANSWERED_STAGE_"+itoa(c.Stage)] {
 			return
 		}
 		if g.Cmd.Flags == nil {

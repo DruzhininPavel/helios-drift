@@ -311,6 +311,13 @@ type Game struct {
 	PoliceTimer float64
 	// hintedScoop keeps the fuel scoop hint to once a flight.
 	hintedScoop bool
+	// atmoNote spaces out the atmosphere warning: at sixty frames a second it
+	// used to be sixty messages a second and pushed everything else off the screen
+	atmoNote float64
+	// towAnnounced and TowTimer run the distress beacon in witchspace: a tank too
+	// small to reach any star is not a trap the pilot can fly out of
+	towAnnounced bool
+	TowTimer     float64
 
 	// HiveWait counts the seconds spent leaving the station's shields up.
 	HiveWait float64
@@ -503,6 +510,11 @@ func (g *Game) EnterSystem(systemIndex int, mode string, spawnDist float64, misj
 		g.Player.Invulnerable = 1.5
 	}
 	g.notedPirate, g.notedPolice, g.notedSwarm = false, false, false
+	// the scoop hint is once per flight, as the field says, not once per session
+	g.hintedScoop = false
+	// a new sky, a fresh beacon
+	g.towAnnounced = false
+	g.TowTimer = 0
 	key := itoa(g.Cmd.Galaxy) + ":" + itoa(sys.ID)
 	if g.Cmd.Visited == nil {
 		g.Cmd.Visited = map[string]bool{}
@@ -835,20 +847,22 @@ func (g *Game) DestroyEntity(e *Entity, source string) {
 			// worth scooping: one canister of whatever the ship had aboard
 			g.SpawnCargo(e.Pos.Add(randDir().Mul(20)), 7+randInt(10))
 		}
-		g.Note(LogKill, strings.ToUpper(e.Type), 0, float64(def.Bounty))
+		// what the kill is worth has to be the same number in the purse, the log
+		// and the toast: a contract ship pays its own fee, not the hull's bounty
+		bounty := def.Bounty
+		if e.Mission {
+			bounty = e.Bounty
+		}
+		g.Note(LogKill, strings.ToUpper(e.Type), 0, float64(bounty))
 		if e.Behaviour == "pirate" || e.Behaviour == "thargoid" {
-			bounty := def.Bounty
-			if e.Mission {
-				bounty = e.Bounty // contract ships are paid through the mission
-			}
 			cmd.Cash += float64(bounty)
 			rankBefore := galaxy.RankIndexFor(cmd.Kills)
 			cmd.Kills++
 			g.RankUp(rankBefore)
 			g.SideOnKill(e.CampaignTag)
 			g.countContracts()
-			if def.Bounty > 0 {
-				g.Message("BOUNTY "+itoa(def.Bounty)+" CR", "good")
+			if bounty > 0 {
+				g.Message("BOUNTY "+itoa(bounty)+" CR", "good")
 			}
 		} else if e.Behaviour == "police" {
 			cmd.Legal += 50
@@ -1005,6 +1019,12 @@ func (g *Game) FireECM() {
 		g.Message("NO E.C.M. FITTED", "bad")
 		return
 	}
+	// the unit draws four units of power: without them there is nothing to fire,
+	// and taking the capacitor to zero used to leave a ship flying on empty
+	if g.Player.Energy < 4 {
+		g.Message("NOT ENOUGH ENERGY FOR E.C.M.", "bad")
+		return
+	}
 	killed := 0
 	keep := g.World.Entities[:0]
 	for _, e := range g.World.Entities {
@@ -1089,6 +1109,11 @@ func (g *Game) DamagePlayer(dmg float64, fromFront bool, source string) {
 }
 
 func (g *Game) PlayerDeath() {
+	// two hits in the same tick both reach here: the second one used to count a
+	// second death and write a second line in the log
+	if g.State == "dead" {
+		return
+	}
 	cmd := &g.Cmd
 	if cmd.Equip["escape"] && !g.EscapeUsed {
 		g.EscapeUsed = true
@@ -1152,6 +1177,12 @@ func (g *Game) dockedAt() {
 	if g.pendingEnding {
 		g.pendingEnding = false
 		g.Screen = "ending"
+	}
+	// the last word of the story can be closed with ESC: the campaign is then over
+	// with no ending chosen and the side work that waits on it never opens. The
+	// station is where the pilot is told again
+	if g.Cmd.Ending == "" && g.Cmd.Campaign.Stage >= CampaignTotal() && g.Screen == "launch" {
+		g.TalkStart("c8_after")
 	}
 	g.DockSalt++
 	g.Autopilot = false

@@ -261,6 +261,15 @@ func (g *Game) TalkChoose(visibleIndex int) bool {
 	for _, e := range opt.Do {
 		g.apply(e)
 	}
+	// an answer given at a stage's counter stays given: the stage's own question is
+	// not asked again after flying out and coming back, whatever the flags the
+	// answer set happen to be (some of those are set earlier in the story anyway)
+	if stage, ok := campaignTalkAt(n.ID); ok {
+		if g.Cmd.Flags == nil {
+			g.Cmd.Flags = map[string]bool{}
+		}
+		g.Cmd.Flags["ANSWERED_STAGE_"+itoa(stage)] = true
+	}
 	if opt.Next == "" {
 		g.EndTalk()
 		return false

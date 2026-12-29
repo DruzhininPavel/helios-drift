@@ -252,8 +252,14 @@ func (g *Game) ContractSummary() string {
 	}
 	c := g.Cmd.Contracts[0]
 	sys := galaxy.Get(c.Galaxy).Systems[c.System].Name
-	if c.Kind == ContractCourier {
+	// the line says what the job is: a mail run was shown as BOUNTY IN <system>
+	switch c.Kind {
+	case ContractCourier, ContractSmuggle:
 		return "COURIER TO " + sys
+	case ContractPassenger:
+		return "PASSENGERS TO " + sys
+	case ContractMail:
+		return "MAIL TO " + sys
 	}
 	return "BOUNTY IN " + sys
 }

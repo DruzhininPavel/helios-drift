@@ -139,7 +139,8 @@ func (a *App) updateOnce() error {
 			}{
 				{input.PadA, ebiten.KeyEnter},
 				{input.PadB, ebiten.KeyEscape},
-				{input.PadStart, ebiten.KeyEscape},
+				// START is not "back" here: it is the jump button, and on the chart
+				// it has to be the hyperspace, not a way out of the chart
 				{input.PadUp, ebiten.KeyArrowUp},
 				{input.PadDown, ebiten.KeyArrowDown},
 				{input.PadLeft, ebiten.KeyArrowLeft},
@@ -152,6 +153,9 @@ func (a *App) updateOnce() error {
 				}
 			}
 		}
+		// and the rebindable layout still works here: the chart button opens the
+		// chart, the jump buttons jump, the status button shows the sheet
+		dispatchMenuActions()
 	}
 
 	// flight input
@@ -499,6 +503,14 @@ func runShots() {
 	g.Overlay = "pause"
 	shot("g68-pause")
 	g.Overlay = ""
+	// the death screen carries a cursor and three rows now: it gets a shot of its own
+	g.State = "dead"
+	g.Dead = &game.DeadInfo{Reason: "DESTROYED BY PIRATE"}
+	ui.S.DeadSel = 1
+	shot("g86-dead")
+	ui.S.DeadSel = 0
+	g.Dead = nil
+	g.State = prevState
 	// one shot per canopy, same view, so the hull is the only difference
 	for i, sc := range game.ShipYard {
 		g.Cmd.Ship = sc.ID
@@ -1291,6 +1303,45 @@ func dispatchFlightActions() {
 		toggleMute()
 	}
 	prevAct[input.Sound] = input.Held(input.Sound)
+}
+
+// menuBind is one action and the token its press becomes on a screen that is not
+// the cockpit.
+type menuBind struct {
+	act input.Action
+	tok string
+}
+
+// menuActionTokens is the layout that reaches the screens outside the cockpit. The
+// chart is the reason it exists: it is walked with the arrows, and until these were
+// wired the only way off a system was to press H on a keyboard. On the chart the
+// jump button is the hyperspace to the cursor; anywhere else it is the in-system
+// drive, the same as in flight.
+func menuActionTokens(g *game.Game) []menuBind {
+	chart := (g.State == "flight" && g.Overlay == "chart") || (g.State == "docked" && g.Screen == "chart")
+	jump := "j"
+	if chart {
+		jump = "h"
+	}
+	return []menuBind{
+		{input.JumpInSystem, jump},
+		{input.GalacticJump, "g"},
+		{input.Chart, "c"},
+		{input.Status, "v"},
+		{input.Autopilot, "l"},
+	}
+}
+
+// dispatchMenuActions gives the pad the same buttons on a menu that it has in
+// flight, edge-triggered so a held button does not repeat its press.
+func dispatchMenuActions() {
+	for _, b := range menuActionTokens(game.G) {
+		down := input.Held(b.act)
+		if down && !prevAct[b.act] {
+			ui.Key(b.tok)
+		}
+		prevAct[b.act] = down
+	}
 }
 
 func toggleMute() {
