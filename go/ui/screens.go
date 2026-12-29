@@ -294,6 +294,15 @@ func missionScreen(fb *render.FB) {
 	fb.TextC("ENTER ACCEPT     ESC DECLINE", 160, 158, ColYellow, 1)
 }
 
+// qtyCol is the stock column: dim in the list, but readable on the selected row,
+// where the highlight behind it made the old grey fade to a third of the contrast.
+func qtyCol(sel bool) uint32 {
+	if sel {
+		return ColText
+	}
+	return ColDim
+}
+
 func marketScreen(fb *render.FB) {
 	g := game.G
 	cmd := g.Cmd
@@ -330,7 +339,7 @@ func marketScreen(fb *render.FB) {
 			pc = ColWhite
 		}
 		fb.TextR(itoa(m.Price), 196, y, pc, 1)
-		fb.TextR(itoa(m.Qty), 246, y, ColDim, 1)
+		fb.TextR(itoa(m.Qty), 246, y, qtyCol(sel), 1)
 		have := cmd.Cargo[i]
 		hc := ColDim
 		if have > 0 {
