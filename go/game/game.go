@@ -490,14 +490,14 @@ func (g *Game) EnterSystem(systemIndex int, mode string, spawnDist float64, misj
 		}
 	}
 	speed := 260.0
-	if mode == "launch" {
+	if mode == "launch" || mode == "arrest" {
 		speed = 90
 	}
 	g.Player = Player{
 		Pos: spawnPos, Mat: spawnMat, Speed: speed,
 		Energy: g.Ship().Energy, ShieldF: g.Ship().Shield, ShieldA: g.Ship().Shield,
 	}
-	if mode == "launch" {
+	if mode == "launch" || mode == "arrest" {
 		g.Player.Invulnerable = 3
 	} else {
 		g.Player.Invulnerable = 1.5
@@ -532,6 +532,10 @@ func (g *Game) EnterSystem(systemIndex int, mode string, spawnDist float64, misj
 	if mode == "launch" {
 		g.EncounterTimer = 25
 		g.Message("LAUNCHED FROM "+sys.Name+" STATION", "info")
+	} else if mode == "arrest" {
+		// the pilot is put down at the station he was already flying to: no
+		// arrival traffic, no arrival message
+		g.EncounterTimer = 20
 	} else {
 		g.EncounterTimer = 12
 		g.Message("ARRIVED: "+sys.Name, "good")
@@ -548,10 +552,13 @@ func (g *Game) EnterSystem(systemIndex int, mode string, spawnDist float64, misj
 			}
 		}
 	}
-	if !misjump {
+	if !misjump && mode != "arrest" {
 		g.missionArrive()
 		g.campaignArrive()
 	}
+	// a side job's fight is put back the way a stage's ships are: the world was
+	// rebuilt, and the ships spawned when the step opened are gone with the old one
+	g.restoreSideShips()
 }
 
 // stationMesh picks the hull for this system: every fourth chart entry is a
@@ -643,7 +650,11 @@ func (g *Game) spawnPolice(n int) {
 	}
 	g.PoliceHail()
 	for i := 0; i < n; i++ {
-		g.World.Entities = append(g.World.Entities, g.spawnAtDistance("viper", randRange(4000, 7000), "police"))
+		// baseShip marks police hostile; an inspection is not an attack until the
+		// pilot ignores the hail or fires first
+		e := g.spawnAtDistance("viper", randRange(4000, 7000), "police")
+		e.Hostile = false
+		g.World.Entities = append(g.World.Entities, e)
 	}
 	g.Message("POLICE VIPER ON INTERCEPT", "bad")
 }
@@ -759,7 +770,8 @@ func (g *Game) FireLaser() {
 func (g *Game) HitEntity(e *Entity, dmg float64, source string) {
 	// the mothership sits behind the station's shields: nothing reaches it while
 	// that field is up, and the game says so instead of absorbing the damage
-	if e.CampaignTag == "MOTHER" && g.Cmd.Flags["SHIELDS_UP"] && !g.Cmd.Flags["SHIELDS_CUT"] {
+	if e.CampaignTag == "MOTHER" && g.Cmd.Flags["SHIELDS_UP"] &&
+		!g.Cmd.Flags["SHIELDS_CUT"] && !g.Cmd.Flags["SHIELDS_FELL"] {
 		g.Message("THE FIELD HOLDS - CUT THE STATION SHIELDS", "bad")
 		g.Emit("hit")
 		return
@@ -773,6 +785,11 @@ func (g *Game) HitEntity(e *Entity, dmg float64, source string) {
 	}
 	if e.Behaviour == "police" && source == "laser" && g.PoliceState == "hail" {
 		g.PoliceState = "fight"
+		for _, x := range g.World.Entities {
+			if x.Behaviour == "police" {
+				x.Hostile = true
+			}
+		}
 		g.Message("YOU FIRED ON THE POLICE", "bad")
 	}
 	if e.Shield > 0 {
@@ -795,13 +812,12 @@ func (g *Game) HitEntity(e *Entity, dmg float64, source string) {
 	}
 }
 
+// removeEntity only marks the entity dead. Slicing it out here is what broke the
+// update loop: the loop holds the same backing array, so removing from under it
+// either resurrected the wreck or duplicated the last entity. updateEntities
+// compacts the list once, at the end of the pass.
 func (g *Game) removeEntity(e *Entity) {
-	for i, x := range g.World.Entities {
-		if x == e {
-			g.World.Entities = append(g.World.Entities[:i], g.World.Entities[i+1:]...)
-			return
-		}
-	}
+	e.Dead = true
 }
 
 func (g *Game) DestroyEntity(e *Entity, source string) {
@@ -837,7 +853,9 @@ func (g *Game) DestroyEntity(e *Entity, source string) {
 		} else if e.Behaviour == "police" {
 			cmd.Legal += 50
 			g.Message("POLICE SHIP DESTROYED  +50 CR BOUNTY ON YOU", "bad")
-		} else {
+		} else if e.Behaviour == "trader" {
+			// a wreck or a hulk is not a trader: burning one is what the contract
+			// asked for, and it used to cost twenty points of record
 			cmd.Legal += 20
 			g.Message("TRADER DESTROYED  LEGAL RECORD WORSENED", "bad")
 		}

@@ -263,6 +263,12 @@ type CampaignState struct {
 	// system rebuild (docking and launching again) loses them, and a stage that
 	// only spawns from a conversation could then never be finished.
 	Spawned bool `json:"spawned,omitempty"`
+	// Kills counts the tagged ships of a kill stage already destroyed.
+	Kills int `json:"kills,omitempty"`
+	// Delivered says the cargo of a delivery stage has been handed over: the
+	// payment is settled in the conversation that follows, and closing that
+	// conversation with ESC used to make the same delivery fail on the next dock.
+	Delivered bool `json:"delivered,omitempty"`
 }
 
 // CampaignTotal is the number of stages.
@@ -316,6 +322,9 @@ func (g *Game) AcceptCampaign() bool {
 	g.Cmd.Campaign.Active = true
 	g.Cmd.Campaign.Target = g.missionTarget()
 	g.Cmd.Campaign.Galaxy = g.Cmd.Galaxy
+	// a fresh stage starts with nothing counted and nothing delivered
+	g.Cmd.Campaign.Kills = 0
+	g.Cmd.Campaign.Delivered = false
 	g.Message("CONTRACT ACCEPTED: "+g.TitleFor(q), "good")
 	return true
 }
@@ -480,6 +489,8 @@ func (g *Game) advanceCampaign() {
 	}
 	c.Active = false
 	c.Spawned = false
+	c.Delivered = false
+	c.Kills = 0
 	c.Stage++
 	if c.Stage >= CampaignTotal() {
 		g.Message("HELIOS COMBINE IS FINISHED", "good")
@@ -499,8 +510,22 @@ func (g *Game) campaignKill(tag string) {
 	if q.Kind != QuestKill || q.Tag != tag {
 		return
 	}
+	// a stage that put three ships in the sky wants three kills: the first one used
+	// to finish the chapter and leave the other two flying
+	need := q.Count
+	if need < 1 {
+		need = 1
+	}
+	c.Kills++
+	if c.Kills < need {
+		g.Note(LogKill, g.TitleFor(q), c.Kills, 0)
+		g.Message("TARGET DOWN  "+itoa(c.Kills)+"/"+itoa(need), "good")
+		return
+	}
+	c.Kills = 0
 	c.Active = false
 	c.Spawned = false
+	c.Delivered = false
 	c.Stage++
 	if q.Pay > 0 {
 		g.Cmd.Cash += float64(q.Pay)
@@ -565,12 +590,15 @@ func (g *Game) campaignDock() {
 	if q.Kind != QuestDeliver {
 		return
 	}
-	if g.Cmd.Cargo[q.Good] < q.Qty {
+	if g.Cmd.Cargo[q.Good] < q.Qty && !c.Delivered {
+		// the stage stays open: the pilot still has it, and has to bring the cargo
 		g.Message("CONTRACT FAILED: CARGO MISSING", "bad")
-		c.Active = false
 		return
 	}
-	g.Cmd.Cargo[q.Good] -= q.Qty
+	if !c.Delivered {
+		g.Cmd.Cargo[q.Good] -= q.Qty
+		c.Delivered = true
+	}
 	if q.Talk != "" {
 		// the counter is where the story happens: the payment is settled in
 		// the conversation, not on the spot
@@ -580,6 +608,8 @@ func (g *Game) campaignDock() {
 	g.Cmd.Cash += float64(q.Pay)
 	c.Active = false
 	c.Spawned = false
+	c.Delivered = false
+	c.Kills = 0
 	c.Stage++
 	g.Message("DELIVERED  +"+itoa(q.Pay)+" CR", "good")
 }
@@ -696,7 +726,7 @@ func (g *Game) updateHive(dt float64) {
 	if !g.Cmd.Campaign.Active || g.Cmd.Campaign.Stage != 6 {
 		return
 	}
-	if !g.Cmd.Flags["SHIELDS_UP"] || g.Cmd.Flags["SHIELDS_CUT"] {
+	if !g.Cmd.Flags["SHIELDS_UP"] || g.Cmd.Flags["SHIELDS_CUT"] || g.Cmd.Flags["SHIELDS_FELL"] {
 		return
 	}
 	g.HiveWait += dt
@@ -704,7 +734,9 @@ func (g *Game) updateHive(dt float64) {
 		if g.Cmd.Flags == nil {
 			g.Cmd.Flags = map[string]bool{}
 		}
-		g.Cmd.Flags["SHIELDS_CUT"] = true
+		// the field falling on its own is not the pilot cutting it: the diary page
+		// for cutting says the navy will have his name, and he was not charged for it
+		g.Cmd.Flags["SHIELDS_FELL"] = true
 		g.Message("THE MOTHERSHIP POWERS DOWN AND THE FIELD FALLS", "info")
 	}
 }

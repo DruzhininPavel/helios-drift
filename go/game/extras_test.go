@@ -14,7 +14,10 @@ func TestConsequencesOfTheMiddleChapters(t *testing.T) {
 		g.Cmd.Flags = map[string]bool{}
 	}
 	g.Cmd.Flags["CONVOY_ATTACKED"] = true
-	g.campaignKill("CONVOY")
+	// the convoy is three boas: the panic and the crates come when the last falls
+	for i := 0; i < 3; i++ {
+		g.campaignKill("CONVOY")
+	}
 
 	if !g.PanicHere() {
 		t.Fatal("the market is not in a panic after the convoy")

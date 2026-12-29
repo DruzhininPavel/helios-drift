@@ -82,9 +82,13 @@ func TestChapterSevenWaiting(t *testing.T) {
 	for i := 0; i < 601; i++ {
 		g.updateHive(1.0)
 	}
-	if !g.Cmd.Flags["SHIELDS_CUT"] {
+	if !g.Cmd.Flags["SHIELDS_FELL"] {
 		t.Fatalf("the field never fell after ten minutes: wait=%.0f stage=%d active=%v state=%q screen=%q",
 			g.HiveWait, g.Cmd.Campaign.Stage, g.Cmd.Campaign.Active, g.State, g.Screen)
+	}
+	// and the diary must not say the pilot cut it: he only waited
+	if g.Cmd.Flags["SHIELDS_CUT"] {
+		t.Fatal("waiting was recorded as cutting the shields")
 	}
 }
 

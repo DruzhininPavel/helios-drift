@@ -113,6 +113,26 @@ func (g *Game) LoadSlot(slot int) bool {
 	if g.Cmd.Ship == "" {
 		g.Cmd.Ship = "cobra3"
 	}
+	// a save is a file somebody can edit, and the HUD indexes the gun by number:
+	// a Laser of 4 used to panic on the first frame of drawing
+	if g.Cmd.Laser < 0 || g.Cmd.Laser >= len(LaserName) {
+		g.Cmd.Laser = 0
+	}
+	if g.Cmd.Galaxy < 0 || g.Cmd.Galaxy >= galaxy.Galaxies {
+		g.Cmd.Galaxy = 0
+	}
+	if g.Cmd.System < 0 || g.Cmd.System >= len(galaxy.Get(g.Cmd.Galaxy).Systems) {
+		g.Cmd.System = 0
+	}
+	if g.Cmd.Cash < 0 {
+		g.Cmd.Cash = 0
+	}
+	if g.Cmd.Fuel < 0 {
+		g.Cmd.Fuel = 0
+	}
+	if g.Cmd.Fuel > g.FuelCap() {
+		g.Cmd.Fuel = g.FuelCap()
+	}
 	g.Cmd.CargoCap = g.CargoCapacity()
 	g.EscapeUsed = false
 	g.EnterSystem(g.Cmd.System, "arrive", 9000, false)

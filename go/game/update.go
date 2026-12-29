@@ -305,9 +305,17 @@ func (g *Game) turnTowards(e *Entity, target render.Vec3, dt float64) (ax, ay fl
 func (g *Game) updateEntities(dt float64) {
 	p := &g.Player
 	w := g.World
-	ents := w.Entities
+	// the pass destroys ships and spawns wreckage as it goes, and both touch
+	// w.Entities: iterate a copy and rebuild the list from it at the end, or the
+	// spawns are thrown away and a wreck can come back to be killed twice
+	w0 := len(w.Entities)
+	ents := make([]*Entity, w0)
+	copy(ents, w.Entities)
 	for i := len(ents) - 1; i >= 0; i-- {
 		e := ents[i]
+		if e.Dead {
+			continue
+		}
 		e.Age += dt
 
 		if e.Kind == "explosion" {
@@ -341,8 +349,9 @@ func (g *Game) updateEntities(dt float64) {
 			dc := p.Pos.Sub(e.Pos).Len()
 			if dc < 40 {
 				if g.Cmd.Equip["fuelscoop"] {
-					g.scoopCargo(e)
-					ents = append(ents[:i], ents[i+1:]...)
+					if g.scoopCargo(e) {
+						ents = append(ents[:i], ents[i+1:]...)
+					}
 					continue
 				} else if dc < 22 {
 					g.DamagePlayer(2, true, "debris")
@@ -366,8 +375,9 @@ func (g *Game) updateEntities(dt float64) {
 				// ore chips are scooped like cargo, not rammed
 				if p.Pos.Sub(e.Pos).Len() < 45 {
 					if g.Cmd.Equip["fuelscoop"] {
-						g.scoopCargo(e)
-						ents = append(ents[:i], ents[i+1:]...)
+						if g.scoopCargo(e) {
+							ents = append(ents[:i], ents[i+1:]...)
+						}
 						continue
 					}
 					if p.Pos.Sub(e.Pos).Len() < 24 {
@@ -414,11 +424,11 @@ func (g *Game) updateEntities(dt float64) {
 		// flying into another hull hurts both ships, but a trader pulling out
 		// of the slot is not a reason to die: that traffic is expected there
 		if distP < e.Radius*0.85 && e.Behaviour != "depart" {
+			g.LastDamageReason = "RAMMED ANOTHER SHIP"
 			g.DamagePlayer(45, true, "ram")
 			g.HitEntity(e, 1e6, "ram")
 			g.Message("COLLISION", "bad")
 			if g.State == "dead" {
-				g.LastDamageReason = "RAMMED ANOTHER SHIP"
 				return
 			}
 			continue
@@ -503,12 +513,14 @@ func (g *Game) updateEntities(dt float64) {
 					if e.Type == "thargoid" {
 						dmg = randRange(6, 11)
 					}
-					g.DamagePlayer(dmg, true, "laser")
+					// the reason goes in first: DamagePlayer may end the run right here,
+					// and PlayerDeath copies whatever the reason is at that moment
 					if e.Type == "thargoid" {
 						g.LastDamageReason = "DESTROYED BY THE SWARM"
 					} else {
 						g.LastDamageReason = "DESTROYED BY PIRATE"
 					}
+					g.DamagePlayer(dmg, true, "laser")
 					g.Emit("hit")
 					g.Shake = 0.35
 				}
@@ -520,7 +532,15 @@ func (g *Game) updateEntities(dt float64) {
 			e.Mat = e.Mat.Mul(render.RotX(0.5 * dt))
 		}
 	}
-	w.Entities = ents
+	// rebuild: what the pass kept, plus whatever it spawned while running
+	kept := ents[:0]
+	for _, e := range ents {
+		if !e.Dead {
+			kept = append(kept, e)
+		}
+	}
+	kept = append(kept, w.Entities[w0:]...)
+	w.Entities = kept
 }
 
 func (g *Game) updateMissile(m *Entity, dt float64) {
@@ -546,9 +566,9 @@ func (g *Game) updateMissile(m *Entity, dt float64) {
 
 	if m.TargetPlayer {
 		if m.Pos.Sub(g.Player.Pos).Len() < 70 {
+			g.LastDamageReason = "DESTROYED BY A MISSILE"
 			g.DamagePlayer(70, false, "missile")
 			g.addExplosion(m.Pos, 18)
-			g.LastDamageReason = "DESTROYED BY A MISSILE"
 			g.Emit("explode")
 			m.Dead = true
 			return
@@ -578,10 +598,12 @@ func (g *Game) updateMissile(m *Entity, dt float64) {
 	}
 }
 
-func (g *Game) scoopCargo(e *Entity) {
+// scoopCargo takes one tonne; false means the hold was full and the canister has to
+// stay in space for a later trip
+func (g *Game) scoopCargo(e *Entity) bool {
 	if CargoUsed(g.Cmd) >= g.Cmd.CargoCap {
 		g.Message("CARGO HOLD FULL", "bad")
-		return
+		return false
 	}
 	g.Cmd.Cargo[e.CargoType]++
 	name := "CARGO"
@@ -590,6 +612,7 @@ func (g *Game) scoopCargo(e *Entity) {
 	}
 	g.Note(LogMine, name, 1, 0)
 	g.Message("SCOOPED: "+name, "good")
+	return true
 }
 
 // CargoUsed counts tonnes in the hold plus the crate, which is not a commodity
@@ -673,15 +696,24 @@ func (g *Game) Refuel() {
 	cost := int(math.Ceil(need * galaxy.FuelPricePerLY))
 	if cmd.Cash < float64(cost) {
 		canBuy := cmd.Cash / galaxy.FuelPricePerLY
+		if canBuy > need {
+			// the ceiling above rounded the full tank past what the purse holds:
+			// the shortfall is a rounding artefact, not a real one
+			canBuy = need
+		}
 		if canBuy < 0.1 {
 			g.Message("NOT ENOUGH CREDITS", "bad")
 			return
 		}
-		cmd.Fuel = math.Round((cmd.Fuel+canBuy)*10) / 10
+		spent := math.Round(canBuy*galaxy.FuelPricePerLY*100) / 100
+		if spent > cmd.Cash {
+			spent = cmd.Cash
+		}
+		cmd.Fuel = math.Min(g.FuelCap(), math.Round((cmd.Fuel+canBuy)*10)/10)
 		// the journal says what was actually poured in, not what the tank needed:
 		// truncation, so it never claims more litres than the pilot got
-		g.Note(LogFuel, "", int(canBuy), -cmd.Cash)
-		cmd.Cash = 0
+		g.Note(LogFuel, "", int(canBuy), -spent)
+		cmd.Cash = math.Max(0, math.Round((cmd.Cash-spent)*100)/100)
 		g.Message("PARTIAL REFUEL", "info")
 		return
 	}

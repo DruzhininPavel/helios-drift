@@ -49,7 +49,10 @@ func (g *Game) Jettison() bool {
 	for i := 0; i < len(galaxy.Commodities); i++ {
 		if cmd.Cargo[i] > 0 {
 			cmd.Cargo[i]--
-			pos := g.Player.Pos.Add(g.Player.Mat.Col(2).Mul(-40))
+			// the canister goes out behind the ship: Mat.Col(2) is the backward
+			// axis, so the old Mul(-40) put the cargo in front of the nose, where
+			// the scoop picked it straight back up
+			pos := g.Player.Pos.Add(g.Player.Mat.Col(2).Mul(40))
 			e := g.baseCargo(pos, i)
 			g.World.Entities = append(g.World.Entities, e)
 			g.Message("JETTISONED "+galaxy.Commodities[i].Name, "info")

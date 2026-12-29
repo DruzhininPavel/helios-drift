@@ -225,8 +225,12 @@ func (g *Game) missionKill(e *Entity) {
 	if !e.Mission {
 		return
 	}
-	cmd.Cash += float64(cmd.Mission.Pay)
-	switch cmd.Mission.Kind {
+	// the contract is read before it is cleared: reading it afterwards is how the
+	// message came out as "SHRIKE DESTROYED  +0 CR"
+	kind := cmd.Mission.Kind
+	pay := cmd.Mission.Pay
+	cmd.Cash += float64(pay)
+	switch kind {
 	case MissionThargoid:
 		cmd.MissionFlags |= flagThargoidDone
 	case MissionConstrictor:
@@ -234,10 +238,10 @@ func (g *Game) missionKill(e *Entity) {
 	}
 	cmd.Mission = Mission{}
 	name := "SHRIKE DESTROYED"
-	if cmd.Mission.Kind == MissionThargoid {
+	if kind == MissionThargoid {
 		name = "MOTHERSHIP DESTROYED"
 	}
-	g.Message(name+"  +"+itoa(cmd.Mission.Pay)+" CR", "good")
+	g.Message(name+"  +"+itoa(pay)+" CR", "good")
 }
 
 // missionDock completes the courier run.

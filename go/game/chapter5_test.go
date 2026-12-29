@@ -49,8 +49,13 @@ func TestChapterFiveConviction(t *testing.T) {
 		if !g.Cmd.Flags["CONVOY_ATTACKED"] {
 			t.Fatal("the attack was not recorded")
 		}
-		// killing them pays the stage fee
+		// killing all three pays the stage fee: one boa out of three is not the job
 		cash := g.Cmd.Cash
+		g.campaignKill("CONVOY")
+		if g.Cmd.Campaign.Stage != 4 {
+			t.Fatalf("one boa finished the stage: stage %d", g.Cmd.Campaign.Stage)
+		}
+		g.campaignKill("CONVOY")
 		g.campaignKill("CONVOY")
 		if g.Cmd.Cash <= cash {
 			t.Fatalf("cash %.0f -> %.0f after the convoy", cash, g.Cmd.Cash)

@@ -9,7 +9,8 @@ import (
 func countKind(g *Game, kind string) int {
 	n := 0
 	for _, e := range g.World.Entities {
-		if e.Kind == kind {
+		// a wreck stays in the list until the next pass compacts it
+		if e.Kind == kind && !e.Dead {
 			n++
 		}
 	}

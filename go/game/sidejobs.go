@@ -24,6 +24,9 @@ type SideStep struct {
 	Talk    string // conversation opened when the step completes
 	Pay     int    // paid when this step completes
 	Flag    string // set when this step completes
+	// Distinct makes every visit count only once per station: "one per station"
+	// is not three docks at the same bar
+	Distinct bool
 }
 
 // SideJob is a chain with a condition for appearing.
@@ -57,7 +60,7 @@ var sideJobs = []SideJob{
 		Title:  "EIGHTEEN KEYS",
 		Unlock: []Cond{{Key: "END_COUNCIL", Op: "flag"}},
 		Steps: []SideStep{
-			{Text: "FIND THREE MEMBERS, ONE PER STATION", Kind: "visit", Qty: 3, Talk: "sj_keys_a"},
+			{Text: "FIND THREE MEMBERS, ONE PER STATION", Kind: "visit", Qty: 3, Talk: "sj_keys_a", Distinct: true},
 			{Text: "HOLD OFF THE ONE WHO OBJECTS", Kind: "kill", Tag: "SIDE_COUNCIL", Qty: 2},
 			{Text: "BRING THEM TOGETHER", Kind: "visit", MinTech: 8, Qty: 1, Talk: "sj_keys_done", Pay: 5000, Flag: "COUNCIL_SESSION"},
 		},
@@ -138,9 +141,6 @@ func (g *Game) startStep(j *SideJob, step int) {
 		return
 	}
 	s := j.Steps[step]
-	if s.Talk != "" && g.Screen != "talk" {
-		g.TalkStart(s.Talk)
-	}
 	if s.Kind == "kill" && s.Tag != "" {
 		// the fight the step needs is in the sky the moment it is accepted
 		for i := 0; i < s.Qty; i++ {
@@ -178,6 +178,45 @@ func (g *Game) SideStartIfReady() {
 	}
 }
 
+// restoreSideShips puts a running job's fight back in the sky. The ships are spawned
+// when the step opens, which happens at a dock; launching rebuilds the world and used
+// to throw them away, leaving the step impossible to finish.
+func (g *Game) restoreSideShips() {
+	if g.Cmd.SideStep == nil || g.World == nil {
+		return
+	}
+	for i := range sideJobs {
+		j := &sideJobs[i]
+		step, count, active := g.SideProgress(j.ID)
+		if !active || step >= len(j.Steps) {
+			continue
+		}
+		s := j.Steps[step]
+		if s.Kind != "kill" || s.Tag == "" {
+			continue
+		}
+		need := s.Qty
+		if need < 1 {
+			need = 1
+		}
+		have := 0
+		for _, e := range g.World.Entities {
+			if e.CampaignTag == s.Tag && !e.Dead {
+				have++
+			}
+		}
+		for have+count < need {
+			e := g.spawnAtDistance("krait", randRange(2600, 4200), "pirate")
+			e.CampaignTag = s.Tag
+			e.Hostile = true
+			e.Behaviour = "pirate"
+			e.Mesh = models.Get("krait")
+			g.World.Entities = append(g.World.Entities, e)
+			have++
+		}
+	}
+}
+
 // openSideJob starts one job at its first step.
 func (g *Game) openSideJob(j *SideJob) {
 	g.Cmd.Flags["SIDE_START_"+j.ID] = true
@@ -204,6 +243,11 @@ func (g *Game) sideCompleteStep(j *SideJob, step int) {
 			g.Cmd.Flags = map[string]bool{}
 		}
 		g.Cmd.Flags[s.Flag] = true
+	}
+	// the step's conversation belongs to its completion, not to its start: the
+	// nurse says "take this" when there is something to take
+	if s.Talk != "" && g.Screen != "talk" {
+		g.TalkStart(s.Talk)
 	}
 	next := step + 1
 	if next >= len(j.Steps) {
@@ -240,6 +284,18 @@ func (g *Game) SideOnDock() {
 		}
 		if s.MaxGov > 0 && sys.Government > s.MaxGov {
 			continue
+		}
+		if s.Distinct {
+			if g.Cmd.Flags == nil {
+				g.Cmd.Flags = map[string]bool{}
+			}
+			key := "SIDE_V_" + j.ID + "_" + itoa(g.Cmd.Galaxy) + ":" + itoa(sys.ID)
+			if g.Cmd.Flags[key] {
+				// this station has already been counted: docking here twice is
+				// still one station
+				continue
+			}
+			g.Cmd.Flags[key] = true
 		}
 		count++
 		need := s.Qty

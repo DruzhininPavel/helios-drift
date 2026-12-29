@@ -16,6 +16,10 @@ func (g *Game) Arrest() bool {
 		return false
 	}
 	fine := g.PardonPrice()
+	if fine <= 0 {
+		// caught with contraband and a clean sheet: still a fine, the flat one
+		fine = 500
+	}
 	taken := fine
 	if g.Cmd.Cash < float64(taken) {
 		taken = int(g.Cmd.Cash)
@@ -45,13 +49,17 @@ func (g *Game) Arrest() bool {
 	sys := g.World.Sys.Name
 	g.Note(LogDone, lang.T("ARRESTED AT")+" "+sys, 0, float64(-taken))
 
-	// and the pilot is set down at the station of this system
+	// and the pilot is set down at the station of this system. The world is rebuilt
+	// the way a launch rebuilds it, not the way an arrival does: the pilot has not
+	// arrived anywhere, and the messages are posted after the rebuild because
+	// EnterSystem clears the message list
 	if g.World.Station != nil {
-		g.EnterSystem(g.Cmd.System, "arrive", 9000, false)
+		g.EnterSystem(g.Cmd.System, "arrest", 9000, false)
 		g.State = "docked"
 		g.Screen = "launch"
 		g.dockedAt()
 		g.State = "docked"
+		g.Message(msg, "bad")
 		g.Message(lang.T("RELEASED AT")+" "+sys, "info")
 	}
 	return true

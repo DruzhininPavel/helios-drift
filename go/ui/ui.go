@@ -296,7 +296,7 @@ func Draw(fb *render.FB, dt float64) {
 		footer(fb)
 		return
 	}
-	if g.Screen == "slots" && g.State == "title" {
+	if g.Screen == "slots" && (g.State == "title" || g.State == "dead") {
 		chrome(fb, "LOAD COMMANDER")
 		slotsScreen(fb)
 		footer(fb)
@@ -926,7 +926,7 @@ func hud(fb *render.FB) {
 	}
 	fb.Text("LSR", rx, y0+17, ColText, 1)
 	segBar(fb, vx, y0+17, 34, 5, p.LaserTemp, "red", false)
-	laserCodes := [4]string{"PLS", "BEA", "MIL", "MIN"}
+	laserCodes := [4]string{"PLS", "BEA", "MIL", "PLA"}
 	fb.TextR(laserCodes[cmd.Laser], 318, y0+17, ColDim, 1)
 
 	lamps := []struct {
@@ -1250,7 +1250,10 @@ func drawMessagesWhere(fb *render.FB, top, max int, onlyBad bool) {
 		} else if msg.Kind == "good" {
 			col = ColGreen
 		}
-		text := lang.T(msg.Text)
+		// whole-line translation: a message is built by the game ("ARRIVED: LAVE",
+		// "BOUGHT 1T FOOD"), so the exact-phrase lookup only ever matched the
+		// few messages that were written as literals
+		text := lang.TranslateLine(msg.Text)
 		tw := render.TextWidth(text, 1)
 		fb.FillRect(160-tw/2-3, y-1, 160+tw/2+2, y+7, render.RGB(0x050b12))
 		fb.TextC(text, 160, y, col, 1)

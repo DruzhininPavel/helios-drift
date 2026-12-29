@@ -637,7 +637,9 @@ func chartScreen(fb *render.FB) {
 	ty += 11
 	d := galaxy.Distance(cur, sel)
 	dc := ColRed
-	if d <= 7 {
+	// the tank decides the reach, not a hard-coded seven: with the long range tank
+	// the chart used to call a nine light year hop OUT OF RANGE and then jump
+	if d <= g.JumpRange() {
 		dc = ColGreen
 	}
 	fb.Text("DIST "+strconv.FormatFloat(d, 'f', 1, 64)+" LY", 206, ty, dc, 1)
@@ -645,7 +647,7 @@ func chartScreen(fb *render.FB) {
 	fb.Text("FUEL "+strconv.FormatFloat(cmd.Fuel, 'f', 1, 64)+" LY", 206, ty, ColText, 1)
 	ty += 11
 	if sel.ID != cur.ID {
-		if d <= 7 && cmd.Fuel >= d {
+		if d <= g.JumpRange() && cmd.Fuel >= d {
 			fb.Text("H - HYPERSPACE", 206, ty, ColYellow, 1)
 		} else {
 			fb.Text("OUT OF RANGE", 206, ty, ColDim, 1)
@@ -872,7 +874,7 @@ func Key(k string) bool {
 		}
 		return true
 	}
-	if g.Screen == "slots" && g.State == "title" {
+	if g.Screen == "slots" && (g.State == "title" || g.State == "dead") {
 		return slotsKey(k)
 	}
 	if g.Screen == "mode" {
@@ -991,6 +993,9 @@ func dockedKey(k string) bool {
 				S.MarketMode = ""
 			case "EQUIP SHIP":
 				g.Screen = "equip"
+				// the list depends on the station's tech: a cursor left on the last
+				// row of a tech-12 yard pointed past the end of a tech-2 list
+				S.Equip = 0
 			case "GALACTIC CHART":
 				g.Screen = "chart"
 				S.ChartCursor = g.Cmd.System
@@ -1232,6 +1237,13 @@ func overlayKey(k string) bool {
 			return true
 		case "h":
 			if g.Hyperspace(chartCursorID()) {
+				g.Overlay = ""
+			}
+			return true
+		case "g":
+			// the hint offers G on this chart, so G has to work here: the chart
+			// opened in flight used to swallow it
+			if g.GalacticJump() {
 				g.Overlay = ""
 			}
 			return true
@@ -2198,7 +2210,13 @@ func controlsKey(k string) bool {
 	case "Escape":
 		capturing = false
 		game.G.Screen = "settings"
-		S.Settings = 3
+		// land on the CONTROLS row, whatever index it has: the tester row moves it
+		for i, r := range settingsRows() {
+			if r == "CONTROLS" {
+				S.Settings = i
+				break
+			}
+		}
 		return true
 	case "ArrowUp":
 		capturing = false
