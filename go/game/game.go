@@ -62,26 +62,26 @@ type ShipDef struct {
 }
 
 var Ships = map[string]ShipDef{
-	"sidewinder":  {"sidewinder", 26, 380, 34, 0, 5, 2, 1, 0.55, 1.7, "pirate"},
-	"krait":       {"krait", 27, 340, 60, 0, 10, 3, 1, 0.5, 1.6, "pirate"},
-	"mamba":       {"mamba", 28, 420, 48, 10, 15, 3, 1, 0.45, 1.8, "pirate"},
+	"sidewinder":  {"sidewinder", 26, 380, 60, 14, 5, 2, 1, 0.55, 1.7, "pirate"},
+	"krait":       {"krait", 27, 340, 82, 14, 10, 3, 1, 0.5, 1.6, "pirate"},
+	"mamba":       {"mamba", 28, 420, 64, 18, 15, 3, 1, 0.45, 1.8, "pirate"},
 	"adder":       {"adder", 24, 260, 40, 0, 8, 4, 0, 0.8, 1.3, "trader"},
-	"cobra3":      {"cobra3", 34, 350, 80, 20, 20, 6, 1, 0.5, 1.6, "pirate"},
+	"cobra3":      {"cobra3", 34, 350, 104, 26, 20, 6, 1, 0.5, 1.6, "pirate"},
 	"python":      {"python", 46, 200, 140, 30, 30, 12, 1, 0.7, 1.0, "trader"},
 	"viper":       {"viper", 28, 480, 70, 25, 15, 2, 1, 0.4, 2.0, "police"},
-	"asp":         {"asp", 32, 400, 100, 25, 40, 4, 2, 0.4, 1.8, "pirate"},
-	"moray":       {"moray", 24, 320, 44, 0, 12, 3, 1, 0.6, 1.5, "pirate"},
-	"ferdelance":  {"ferdelance", 30, 480, 100, 30, 40, 4, 2, 0.35, 2.1, "pirate"},
+	"asp":         {"asp", 32, 400, 128, 32, 40, 4, 2, 0.4, 1.8, "pirate"},
+	"moray":       {"moray", 24, 320, 62, 12, 12, 3, 1, 0.6, 1.5, "pirate"},
+	"ferdelance":  {"ferdelance", 30, 480, 130, 40, 40, 4, 2, 0.35, 2.1, "pirate"},
 	"thargoid":    {"thargoid", 36, 400, 260, 40, 100, 0, 2, 0.35, 1.6, "thargoid"},
 	"shuttle":     {"shuttle", 22, 200, 26, 0, 0, 2, 0, 1.0, 1.0, "trader"},
-	"gecko":       {"gecko", 26, 380, 34, 0, 8, 2, 1, 0.55, 1.7, "pirate"},
-	"cobra1":      {"cobra1", 30, 340, 55, 10, 15, 5, 1, 0.55, 1.6, "pirate"},
+	"gecko":       {"gecko", 26, 380, 58, 16, 8, 2, 1, 0.55, 1.7, "pirate"},
+	"cobra1":      {"cobra1", 30, 340, 72, 16, 15, 5, 1, 0.55, 1.6, "pirate"},
 	"worm":        {"worm", 24, 220, 30, 0, 4, 4, 0, 0.9, 1.2, "trader"},
 	"boa":         {"boa", 44, 180, 180, 30, 30, 14, 1, 0.8, 0.9, "trader"},
 	"anaconda":    {"anaconda", 56, 160, 250, 40, 50, 20, 2, 0.85, 0.8, "trader"},
 	"transporter": {"transporter", 26, 200, 40, 0, 0, 4, 0, 1.0, 1.1, "trader"},
 	"thargon":     {"thargon", 12, 420, 14, 0, 5, 0, 1, 0.35, 2.4, "thargoid"},
-	"constrictor": {"constrictor", 34, 500, 120, 30, 0, 0, 2, 0.4, 2.0, "pirate"},
+	"constrictor": {"constrictor", 34, 500, 150, 40, 0, 0, 2, 0.4, 2.0, "pirate"},
 }
 
 type Message struct {
@@ -633,7 +633,9 @@ func (g *Game) SpawnPirates(n int) {
 		g.Note(LogPirate, "", n, 0)
 		g.notedPirate = true
 	}
-	types := []string{"sidewinder", "krait", "mamba", "adder", "cobra3", "moray", "ferdelance", "asp", "gecko", "cobra1"}
+	// no light traders in the list: a forty-hull hauler with a gun was the
+	// easiest kill in the game, and a pirate flies a fighter
+	types := []string{"sidewinder", "krait", "mamba", "cobra3", "moray", "ferdelance", "asp", "gecko", "cobra1"}
 	for i := 0; i < n; i++ {
 		t := types[randInt(len(types))]
 		if g.World.Sys.Government <= 1 && randFloat() < 0.3 {

@@ -1733,11 +1733,14 @@ func destName(gal, sys int) string {
 	return name
 }
 
-// contractWhat is the description template: what the job actually asks for.
+// contractWhat is the briefing of a board offer. The pay goes in every one of
+// them: the row carries it too, but the description is where a pilot reads what
+// the job is worth before taking it.
 func contractWhat(c game.Contract) []string {
 	sys := destName(c.Galaxy, c.System)
 	good := galaxy.Commodities[c.Good].Name
 	days := itoa(maxInt(0, c.Due-game.G.Cmd.Day))
+	pay := lang.T("PAYS") + " " + itoa(c.Pay) + " CR"
 	switch c.Kind {
 	case game.ContractCourier:
 		return []string{
@@ -1746,6 +1749,7 @@ func contractWhat(c game.Contract) []string {
 			lang.T("DESTINATION") + ": " + sys,
 			lang.T("THE CARGO IS ALREADY ABOARD."),
 			lang.T("DAYS LEFT") + ": " + days,
+			pay,
 		}
 	case game.ContractSmuggle:
 		return []string{
@@ -1754,6 +1758,7 @@ func contractWhat(c game.Contract) []string {
 			lang.T("DESTINATION") + ": " + sys,
 			lang.T("POLICE MAY STOP YOU ON THE WAY."),
 			lang.T("DAYS LEFT") + ": " + days,
+			pay,
 		}
 	case game.ContractPassenger:
 		return []string{
@@ -1762,6 +1767,7 @@ func contractWhat(c game.Contract) []string {
 			lang.T("DESTINATION") + ": " + sys,
 			lang.T("THEY TAKE HOLD SPACE AND THEY COMPLAIN."),
 			lang.T("DAYS LEFT") + ": " + days,
+			pay,
 		}
 	case game.ContractMail:
 		return []string{
@@ -1769,6 +1775,7 @@ func contractWhat(c game.Contract) []string {
 			lang.T("MAIL") + ": " + itoa(c.Qty) + " T",
 			lang.T("DESTINATION") + ": " + sys,
 			lang.T("DAYS LEFT") + ": " + days,
+			pay,
 		}
 	}
 	return []string{
@@ -1777,6 +1784,7 @@ func contractWhat(c game.Contract) []string {
 		lang.T("SYSTEM") + ": " + sys,
 		lang.T("PROGRESS") + ": " + itoa(c.Done) + "/" + itoa(c.Qty),
 		lang.T("DAYS LEFT") + ": " + days,
+		pay,
 	}
 }
 
@@ -2696,8 +2704,8 @@ var helpPages = []helpPage{
 	{"DOCKING", []string{
 		"THE STATION HAS A SLOT IN ONE FACE.",
 		"FLY IN WITH THE NOSE POINTED AT IT.",
-		"UNDER 85% OF TOP SPEED, OR YOU HIT",
-		"THE HULL INSTEAD OF THE MOUTH.",
+		"KEEP BELOW 85% OF TOP SPEED: FASTER",
+		"AND YOU CRASH INTO THE STATION HULL.",
 		"",
 		"{DOCKING} HANDS THE LAST STRETCH TO THE",
 		"DOCKING COMPUTER, IF ONE IS FITTED.",
@@ -2814,6 +2822,53 @@ func helpText(line string) string {
 	return line
 }
 
+// helpHighlightWords are the words the handbook paints yellow besides the
+// pilot's own keys: the single-letter hotkeys written straight into the prose,
+// the function keys, and the screens the book names. It lets the eye catch TAB
+// or ЖУРНАЛ inside a paragraph without reading it twice.
+var helpHighlightWords = map[string]bool{
+	"F": true, "B": true, "S": true, "H": true, "J": true, "G": true,
+	"E": true, "M": true, "K": true, "L": true, "C": true,
+	"F5": true, "F7": true, "ENTER": true, "ESC": true,
+	"LOG": true, "ЖУРНАЛ": true, "BOARD": true, "ДОСКА": true,
+}
+
+// helpHighlight says whether a word of the handbook is a key name or a named
+// screen.
+func helpHighlight(w string) bool {
+	w = strings.Trim(w, ".,:;!?()")
+	if w == "" {
+		return false
+	}
+	if helpHighlightWords[w] {
+		return true
+	}
+	for _, a := range helpKeys {
+		if input.KeyDesc(a) == w {
+			return true
+		}
+	}
+	return false
+}
+
+// helpRow draws one handbook line word by word: key names and named screens in
+// yellow, the rest in the text colour. The font is fixed width, six pixels a
+// glyph, so the pen advances by the rune count.
+func helpRow(fb *render.FB, line string, x, y int) {
+	cx := x
+	for _, w := range strings.Split(line, " ") {
+		if w == "" {
+			continue
+		}
+		col := ColText
+		if helpHighlight(w) {
+			col = ColYellow
+		}
+		fb.TextRaw(w, cx, y, col, 1)
+		cx += (utf8.RuneCountInString(w) + 1) * 6
+	}
+}
+
 // helpPage is one page of the handbook: prose, or a two-column table.
 type helpPage struct {
 	Title string
@@ -2879,7 +2934,7 @@ func helpScreen(fb *render.FB) {
 		}
 		switch {
 		case strings.HasPrefix(rows[i], "TEXT:"):
-			fb.TextRaw(strings.TrimPrefix(rows[i], "TEXT:"), 22, y, ColText, 1)
+			helpRow(fb, strings.TrimPrefix(rows[i], "TEXT:"), 22, y)
 		case strings.HasPrefix(rows[i], "COL:"):
 			// the two columns are drawn at fixed positions, so the meanings line
 			// up no matter how long the abbreviation is
@@ -2887,7 +2942,7 @@ func helpScreen(fb *render.FB) {
 			fb.Text(parts[0], 26, y, ColYellow, 1)
 			fb.TextRaw(parts[1], 96, y, ColText, 1)
 		default:
-			fb.TextRaw(rows[i], 22, y, ColText, 1)
+			helpRow(fb, rows[i], 22, y)
 		}
 		y += lineH
 	}
