@@ -104,6 +104,15 @@ func (g *Game) StateHash() uint64 {
 			i(0)
 		}
 	}
+	i(c.Docks)
+	lore := make([]string, 0, len(c.LoreSeen))
+	for k := range c.LoreSeen {
+		lore = append(lore, k)
+	}
+	sort.Strings(lore)
+	for _, k := range lore {
+		s(k)
+	}
 
 	// maps are ordered before hashing, or the result would change run to run
 	goods := make([]int, 0, len(c.Cargo))

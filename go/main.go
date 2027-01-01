@@ -830,6 +830,30 @@ func runShots() {
 	g.Time = 3.5
 	ui.S.HasSession = true // show the CONTINUE entry in one shot
 	shot("g38-title")
+
+	// ---- the opening scene, the archive and a document
+	g = game.New()
+	g.StartOpening(game.ModeAdvanced, "JAMESON")
+	step := func(sec float64) {
+		for t := 0.0; t < sec; t += 1.0 / 60 {
+			g.Update(1.0 / 60)
+		}
+	}
+	step(2.2)
+	shot("g90-opening-fight")
+	step(3.6)
+	shot("g91-opening-missile")
+	step(8.0)
+	shot("g92-opening-dock")
+	// the archive page of the handbook with a few documents in it
+	g.State = "docked"
+	g.Screen = "help"
+	g.Cmd.Flags["INTRO_SEEN"] = true
+	g.Cmd.LoreSeen = map[string]bool{"pilot_debt": true, "license": true, "nostations": true}
+	ui.S.Help = ui.ArchivePageIndex()
+	shot("g93-archive")
+	g.ShowLore("license")
+	shot("g94-document")
 	ui.S.HasSession = false
 }
 

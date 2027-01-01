@@ -53,6 +53,11 @@ type Sel struct {
 	ClosingScroll int
 	// HelpScroll is how far down the handbook page is scrolled.
 	HelpScroll int
+	// LoreScroll is how far down the open archive document is scrolled, and
+	// Archive the line picked on the archive page of the handbook.
+	LoreScroll    int
+	Archive       int
+	ArchiveScroll int
 	// Diary is the page the pilot is looking at, DiaryOpen says whether the page
 	// itself is open, DiaryScroll how far down it is.
 	Diary       int
@@ -292,6 +297,13 @@ func Draw(fb *render.FB, dt float64) {
 	if g.Screen == "help" {
 		chrome(fb, "HANDBOOK")
 		helpScreen(fb)
+		footer(fb)
+		return
+	}
+	if g.Screen == "lore" {
+		// a document from the archive: the same frame in flight and at a station
+		chrome(fb, "DOCUMENT")
+		loreScreen(fb)
 		footer(fb)
 		return
 	}
@@ -627,6 +639,10 @@ func flight(fb *render.FB, dt float64) {
 			fb.TextC(lang.T("POLICE INSPECTION - SLOW TO")+" "+itoa(limit)+
 				" ("+lang.T("YOU ARE AT")+" "+itoa(now)+")", 160, 112, ColYellow, 1)
 		}
+	}
+	// the opening flies itself: say so, and say how to cut it short
+	if g.Scene != nil {
+		fb.TextC(lang.T("ESC SKIPS THE MEMORY"), 160, 138, ColDim, 1)
 	}
 	drawMessages(fb, 6, 4)
 

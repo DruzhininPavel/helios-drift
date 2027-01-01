@@ -298,6 +298,15 @@ func (g *Game) EndTalk() {
 	if g.Cmd.Ending != "" && !g.Cmd.Flags["ENDING_SHOWN"] {
 		g.Screen = "ending"
 	}
+	// the prologue is not the end of the paper: the first document of the
+	// archive waits right behind it, once
+	if g.State == "docked" && g.Screen == "launch" && g.Cmd.Flags["INTRO_SEEN"] && !g.Cmd.Flags["LORE_OPENED"] {
+		if g.Cmd.Flags == nil {
+			g.Cmd.Flags = map[string]bool{}
+		}
+		g.Cmd.Flags["LORE_OPENED"] = true
+		g.MaybeShowLore()
+	}
 }
 
 // NodeLines is the text of a node in this commander's circumstances: a variant

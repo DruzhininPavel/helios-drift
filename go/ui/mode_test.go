@@ -23,6 +23,8 @@ func TestAdvancedIsTheDefaultMode(t *testing.T) {
 	if g.Classic() {
 		t.Fatal("Enter on the default row started a classic commander")
 	}
+	// a new commander starts in the opening scene: cut it short to get to the station
+	Key("Escape")
 	// and classic is still one press away
 	openMode()
 	Key("ArrowDown")

@@ -137,6 +137,10 @@ type Commander struct {
 	// DiaryRead is the pages of the diary the pilot has opened: the rest are
 	// marked as new until he reads them.
 	DiaryRead []string `json:"diary_read,omitempty"`
+	// Docks counts the dockings: a few archive documents are offered by number.
+	Docks int `json:"docks,omitempty"`
+	// LoreSeen is the archive documents already shown at a docking.
+	LoreSeen map[string]bool `json:"lore_seen,omitempty"`
 	// Slot is the save slot this commander belongs to, -1 when he has never
 	// been written: quick save and quick load go there.
 	Slot int `json:"slot,omitempty"`
@@ -335,6 +339,12 @@ type Game struct {
 	// TalkBack is the screen to return to when it closes.
 	Talk     string
 	TalkBack string
+	// LorePage is the archive document on screen, "" when none is, and LoreBack
+	// is the screen it was opened from.
+	LorePage string
+	LoreBack string
+	// Scene is the scripted opening while it plays, nil everywhere else.
+	Scene *Opening
 	// LaserFlash fades right after a shot; the cockpit draws the beam while it
 	// lasts. Purely cosmetic.
 	LaserFlash float64
@@ -1246,10 +1256,15 @@ func (g *Game) finishDock() {
 	g.Screen = "launch"
 	g.Player.Speed = 0
 	g.missionDock()
+	// a real docking, not a load: the archive counts these
+	g.Cmd.Docks++
 	// the market and the board are rolled first, then the story: a dialogue
 	// that opens on arrival must not be overwritten by the station screen
 	g.dockedAt()
 	g.campaignDock()
+	// the station's paper: one document per docking, when its occasion has come
+	// and nothing else has already claimed the screen
+	g.MaybeShowLore()
 	g.Message("DOCKED", "good")
 	g.Emit("dock")
 }

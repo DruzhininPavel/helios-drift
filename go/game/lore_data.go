@@ -1,0 +1,166 @@
+package game
+
+// The documents a pilot can read at a station. The text lives in English and
+// the Russian is in lang/ru.go; both come from docs/lore.md.
+//
+// Order is the order they are offered in: one per docking, the earliest fit first.
+var lorePages = []lorePage{
+	{
+		ID:    "license",
+		Title: "LICENCE",
+		When:  func(g *Game) bool { return loreTech(g) >= 8 },
+		Lines: []string{
+			"A LICENCE IS NOT A PERMISSION.",
+			"IT IS A DEBT REDRAWN AS A DOCUMENT.",
+			"THE STATION SIGNS A PAYMENT SCHEDULE AND GETS PAPER.",
+			"THE PAPER IS RESOLD THREE TIMES.",
+			"THE LAST HOLDER PAYS FOR ALL THREE SALES.",
+			"WHEN HE STOPS, THE LICENCE IS REVOKED AND TRADE STOPS.",
+			"WHAT REMAINS IS THE AUDIT, WHICH RECOUNTS EVERYTHING FROM ZERO.",
+		},
+	},
+	{
+		ID:    "closing",
+		Title: "HOW A STATION IS CLOSED",
+		When:  func(g *Game) bool { return g.loreFlag("HAS_LIST") || g.loreFlag("READ_LIST") },
+		Lines: []string{
+			"CLOSURE IS CALCULATED ON PAPER, IN ONE DAY.",
+			"TAKE THE ANNUAL TURNOVER, SUBTRACT LICENCE PAYMENTS, ADD WATER DELIVERY.",
+			"IF THE RESULT IS BELOW ZERO, THE STATION ENTERS THE LIST.",
+			"SEVENTEEN OF EIGHTEEN ARE ON IT NOW.",
+			"NO HEARINGS. NO TRIAL.",
+		},
+	},
+	{
+		ID:    "nostations",
+		Title: "WHY THEY BUILD NO MORE",
+		When:  func(g *Game) bool { return g.Cmd.Docks >= 3 },
+		Lines: []string{
+			"A NEW STATION NEEDS A LICENCE.",
+			"THE LICENCE COSTS MORE THAN THE STATION, BECAUSE ITS PRICE ALREADY CARRIES THE DEBT OF THE CLOSED ONES.",
+			"THERE WERE EIGHTY.",
+			"EIGHTEEN REMAIN.",
+			"HOLDING AN OLD ONE IS CHEAPER THAN BUILDING.",
+			"THE COMBINE DOES NOT BAN CONSTRUCTION.",
+			"IT SIMPLY DOES NOT SELL THE RIGHT TO BUILD.",
+		},
+	},
+	{
+		ID:    "hive_origin",
+		Title: "WHERE THE HIVE COMES FROM",
+		When: func(g *Game) bool {
+			return g.Cmd.Campaign.Active && g.Cmd.Campaign.Stage == 6 && !g.loreFlag("SPOKEN_MOTHER")
+		},
+		Lines: []string{
+			"THE HIVE WAS NOT BUILT AND NOT BOUGHT.",
+			"IT IS AN OLD AUDIT LOOP LEFT FROM THE FIRST SETTLEMENT WAVE.",
+			"ITS REGISTERED OWNER IS A CLEARING HOUSE CLOSED TWO HUNDRED YEARS AGO.",
+			"NO HEIRS.",
+			"THE LICENCES WERE RESOLD THREE TIMES, SO EVERY DEBT RECORD HAS THREE HOLDERS.",
+			"THE HIVE ACCEPTED THEM ALL AND COUNTS THE DEBT AS ONE.",
+		},
+	},
+	{
+		ID:    "hive_rule",
+		Title: "WHAT IT COUNTS",
+		When:  func(g *Game) bool { return g.loreFlag("SPOKEN_MOTHER") },
+		Lines: []string{
+			"THE HIVE DOES NOT COUNT FAULT. IT COUNTS REMAINDER.",
+			"ONE FORMULA: LICENCES ISSUED MINUS CONFIRMED SERVICE.",
+			"ONLY A RECORD TAKEN AT THE MOMENT OF PAYMENT COUNTS.",
+			"THERE ARE NO SUCH RECORDS FOR FORTY YEARS.",
+			"THE DEBT IS 380 BILLION.",
+			"THE RECOUNT TAKES 42 YEARS, AND ALL THAT TIME NOTHING MOVES.",
+		},
+	},
+	{
+		ID:    "hive_broken",
+		Title: "IF THE AUDIT IS BROKEN",
+		When:  func(g *Game) bool { return g.loreFlag("AUDIT_BROKEN") },
+		Lines: []string{
+			"STOPPING THE ACCOUNT DOES NOT CANCEL THE DEBT.",
+			"IT STAYS WITH NO HOLDER AND NO TERM.",
+			"IN TWENTY YEARS THE RECORD SURFACES AGAIN, WITHOUT RULES AND WITHOUT A CEILING.",
+			"THEN THE SECTOR GETS COLLECTION INSTEAD OF A RECOUNT.",
+			"IT IS COLLECTED FROM PEOPLE.",
+			"THE HIVE IS NOT A WEAPON.",
+			"IT DOES NOT CHOOSE WHOM TO CLOSE.",
+			"IT COUNTS BY A FORMULA.",
+		},
+	},
+	{
+		ID:    "pilot_debt",
+		Title: "THE DEBT",
+		When:  func(g *Game) bool { return g.Cmd.Docks >= 1 },
+		Lines: []string{
+			"KESTREL III, SERIAL REMOVED.",
+			"BOUGHT FROM THE COMBINE ON INSTALMENTS: TWENTY PER CENT NOW, THE REST OUT OF CONTRACT PAY.",
+			"THE DEPOSIT IS HELD BY HELIOS, NOT A BANK.",
+			"UNTIL THE DEBT IS CLOSED THE HULL SITS ON A COMBINE LICENCE AND CANNOT LEAVE THE SECTOR.",
+		},
+	},
+	{
+		ID:    "pilot_rules",
+		Title: "THE RULES OF A FREE PILOT",
+		When:  func(g *Game) bool { return loreGov(g) <= 1 },
+		Lines: []string{
+			"MAY: CARRY LICENSED CARGO, TAKE CONVOY ESCORT WORK, PAY FOR REPAIRS LATER.",
+			"MAY NOT: JAM A BEACON ON APPROACH, OPEN ANOTHER CREW CONTAINER, ENTER COMBINE SPACE WITHOUT A REQUEST.",
+			"SMUGGLING IS THE PILOT'S CHARGE, NOT THE CLIENT'S.",
+			"A SECOND REPORT MEANS NO RENEWAL.",
+		},
+	},
+	{
+		ID:    "pilot_missing",
+		Title: "THOSE WHO DID NOT COME BACK",
+		When:  func(g *Game) bool { return g.Cmd.Docks >= 10 || g.Cmd.Day >= 3 },
+		Lines: []string{
+			"PILOTS DO NOT GO MISSING LOUDLY.",
+			"FIRST THE SIGNAL DROPS, THEN THE HULL STOPS ANSWERING.",
+			"A MONTH LATER THE COMBINE CANCELS THE LICENCE AND SELLS THE SHIP AT AUCTION.",
+			"OLD CREWS RAN THE SAME THREE CRATES IN CIRCLES AND NEVER COMPLAINED.",
+			"ONCE YOUR NUMBER COMES OFF THE BOARD, NOBODY LOOKS.",
+			"THE CLINIC CONFIRMS DEATH AND NOTHING ELSE.",
+		},
+	},
+	{
+		ID:    "dock_silence",
+		Title: "DO NOT ASK",
+		When:  func(g *Game) bool { return loreTech(g) <= 6 && g.Cmd.Docks >= 3 },
+		Lines: []string{
+			"IN THE DOCK NOBODY ASKS WHAT IS IN THE CRATE.",
+			"ASK AND YOU GET A WEIGHT, A SEAL AND A NUMBER.",
+			"ANSWER WRONG AND YOUR SHIFT ENDS EARLY.",
+			"CARGO MOVES ON A MANIFEST, AND THE MANIFEST WAS SIGNED BY SOMEONE ALREADY GONE.",
+			"A CLOSED CRATE IS WORTH MONEY.",
+			"OPEN IT AND YOU ARE LEFT WITH WEIGHT.",
+		},
+	},
+	{
+		ID:    "panic_inside",
+		Title: "PANIC",
+		When:  func(g *Game) bool { return g.loreFlag("PANIC_MARKET") },
+		Lines: []string{
+			"THE CARAVAN DID NOT ARRIVE.",
+			"BY NOON THE LICENCE PRICE WAS HALVED, BY EVENING NOBODY BOUGHT AT ALL.",
+			"AT THE TERMINAL THERE IS A LINE, EVERYONE WATCHING THE SAME ROW OF NUMBERS.",
+			"NOBODY SHOUTS.",
+			"TRADERS PUT GOODS BACK AND SAY THEY WILL WAIT A DAY.",
+			"THE GUARDS WATCH THE NUMBERS TOO.",
+		},
+	},
+	{
+		ID:    "no_license_station",
+		Title: "A STATION WITHOUT A LICENCE",
+		When:  func(g *Game) bool { return g.loreFlag("AUDIT_BROKEN") },
+		Lines: []string{
+			"THE LICENCES RAN OUT LAST YEAR.",
+			"THE DOCKS STAND HALF EMPTY, BUT THE CLINIC IS FREE AND ALWAYS WARM.",
+			"THE COMBINE PAYS FOR LIGHT AND WATER, THE STATION PAYS IT BACK WITH A LINE AT THE GATE.",
+			"PEOPLE LIVE ON REPAIRING OTHER HULLS AND ON WATER FOR TRANSIT SHIPS.",
+			"OUTSIDE IS PATCHED.",
+			"INSIDE IS NOT.",
+			"IT IS NOT POVERTY, IT IS A SCHEDULE.",
+		},
+	},
+}

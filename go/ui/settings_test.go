@@ -227,6 +227,11 @@ func TestModeScreenStartsGame(t *testing.T) {
 	if !game.G.Classic() {
 		t.Fatalf("mode = %q, want classic", game.G.Cmd.Mode)
 	}
+	// the opening flight comes first; Escape cuts it and puts the ship in the dock
+	if game.G.State != "flight" || game.G.Scene == nil {
+		t.Fatalf("a new commander did not start in the opening: state %q", game.G.State)
+	}
+	Key("Escape")
 	if game.G.State != "docked" || game.G.World == nil {
 		t.Fatal("game did not start docked")
 	}

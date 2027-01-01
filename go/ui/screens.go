@@ -215,7 +215,7 @@ func menuItems() []string {
 		items = append(items, "CLEAR RECORD")
 	}
 	// the way out is always the last row
-	items = append(items, "SAVE COMMANDER", "GALACTIC CHART", "LEAVE STATION")
+	items = append(items, "HANDBOOK", "SAVE COMMANDER", "GALACTIC CHART", "LEAVE STATION")
 	return items
 }
 
@@ -865,6 +865,14 @@ func pauseScreen(fb *render.FB) {
 // Key handles a key press; returns true when consumed.
 func Key(k string) bool {
 	g := game.G
+	// the opening is a scene, not a flight: the only keys it listens to are the
+	// ones that cut it short and get on with the station
+	if g.Scene != nil {
+		if k == "Escape" || k == "Enter" {
+			g.SkipOpening()
+		}
+		return true
+	}
 	// quick save and quick load work on the station and in flight, and nowhere
 	// else: the title, the death screen and the ending are not places to save
 	switch k {
@@ -893,6 +901,11 @@ func Key(k string) bool {
 	// to be checked after the flight branch, which ate the digits
 	if g.Screen == "talk" {
 		return talkKey(k)
+	}
+	// a document owns its keys the same way: it never blocks the game and never
+	// wants an answer, so Escape or Enter closes it at once
+	if g.Screen == "lore" {
+		return loreKey(k)
 	}
 	// the settings screen sits on top of whatever state opened it, so it gets
 	// first refusal on every key
@@ -1084,6 +1097,13 @@ func dockedKey(k string) bool {
 				g.Launch()
 			case "SAVE COMMANDER":
 				openSlots(true)
+			case "HANDBOOK":
+				// the handbook from the station desk: the archive lives on its
+				// last page
+				S.Help = 0
+				S.HelpScroll = 0
+				S.Archive, S.ArchiveScroll = 0, 0
+				g.Screen = "help"
 			case "SETTINGS":
 				OpenSettings()
 			case "MISSION":
@@ -2647,10 +2667,10 @@ func modeKey(k string) bool {
 		if S.Mode == 1 {
 			mode = game.ModeClassic
 		}
-		g.NewGameMode(mode, "")
 		DropSession()
-		// the first thing a new commander sees is who he is
-		g.StartIntro()
+		// a new commander starts in the fight that made the hole in the aft
+		// shield; the dock and the prologue follow it
+		g.StartOpening(mode, "")
 		return true
 	}
 	return true
@@ -2802,6 +2822,11 @@ type helpPage struct {
 }
 
 func helpScreen(fb *render.FB) {
+	// the last page is not a topic: it is the archive of what the pilot has read
+	if S.Help == helpArchivePage() {
+		archiveScreen(fb)
+		return
+	}
 	page := S.Help
 	if page < 0 || page >= len(helpPages) {
 		page = 0
@@ -2879,7 +2904,7 @@ func helpScreen(fb *render.FB) {
 		fb.FillRect(300, y0, 303, y0+thumb, ColDim)
 	}
 	// page marks
-	for i := range helpPages {
+	for i := 0; i < len(helpPages)+1; i++ {
 		x := 140 + i*12
 		c := render.RGB(0x25405a)
 		if i == page {
@@ -2893,7 +2918,80 @@ func helpScreen(fb *render.FB) {
 	}
 }
 
+// helpArchivePage is the index of the archive: one past the handbook's topics.
+func helpArchivePage() int { return len(helpPages) }
+
+// ArchivePageIndex is the archive's page number, for the reference screenshots.
+func ArchivePageIndex() int { return helpArchivePage() }
+
+// archiveScreen lists what the pilot has already met: the prologue and the
+// documents of the archive. Enter opens the one under the cursor.
+func archiveScreen(fb *render.FB) {
+	g := game.G
+	plate(fb, 12, 20, 296, 180, "ARCHIVE")
+	entries := g.LoreArchive()
+	if len(entries) == 0 {
+		fb.TextC("NOTHING IN THE ARCHIVE YET", 160, 100, ColDim, 1)
+		Hint = "ESC BACK"
+		return
+	}
+	if S.Archive < 0 || S.Archive >= len(entries) {
+		S.Archive = 0
+	}
+	const top, rowH = 36, 12
+	visible := (176 - top) / rowH
+	if S.Archive < S.ArchiveScroll {
+		S.ArchiveScroll = S.Archive
+	}
+	if S.Archive >= S.ArchiveScroll+visible {
+		S.ArchiveScroll = S.Archive - visible + 1
+	}
+	if S.ArchiveScroll < 0 {
+		S.ArchiveScroll = 0
+	}
+	for i := S.ArchiveScroll; i < len(entries) && i < S.ArchiveScroll+visible; i++ {
+		y := top + (i-S.ArchiveScroll)*rowH
+		sel := i == S.Archive
+		if sel {
+			fb.FillRect(20, y-2, 298, y+9, render.RGB(0x12384f))
+			fb.FillRect(20, y-2, 22, y+9, ColYellow)
+		}
+		col := ColText
+		if sel {
+			col = ColYellow
+		}
+		fb.Text(clip(lang.T(entries[i].Title), 42), 28, y, col, 1)
+	}
+	if len(entries) > visible {
+		// the same thumb the topic pages use
+		top, bottom := 36, 176
+		fb.FillRect(300, top, 303, bottom, render.RGB(0x14212e))
+		span := bottom - top
+		thumb := span * visible / len(entries)
+		if thumb < 8 {
+			thumb = 8
+		}
+		maxTop := len(entries) - visible
+		y0 := top + (span-thumb)*S.ArchiveScroll/maxTop
+		fb.FillRect(300, y0, 303, y0+thumb, ColDim)
+	}
+	// page marks: the archive is the page after the topics
+	for i := 0; i < len(helpPages)+1; i++ {
+		x := 140 + i*12
+		c := render.RGB(0x25405a)
+		if i == helpArchivePage() {
+			c = ColYellow
+		}
+		fb.FillRect(x, 186, x+6, 191, c)
+	}
+	Hint = "UP/DOWN SELECT   ENTER READ   ESC BACK"
+}
+
 func helpKey(k string) bool {
+	total := len(helpPages) + 1
+	if S.Help < 0 || S.Help >= total {
+		S.Help = 0
+	}
 	switch k {
 	case "Escape":
 		if game.G.State == "title" {
@@ -2906,13 +3004,37 @@ func helpKey(k string) bool {
 		}
 		return true
 	case "ArrowLeft":
-		S.Help = (S.Help + len(helpPages) - 1) % len(helpPages)
+		S.Help = (S.Help + total - 1) % total
 		S.HelpScroll = 0
+		S.Archive, S.ArchiveScroll = 0, 0
 		return true
 	case "ArrowRight":
-		S.Help = (S.Help + 1) % len(helpPages)
+		S.Help = (S.Help + 1) % total
 		S.HelpScroll = 0
+		S.Archive, S.ArchiveScroll = 0, 0
 		return true
+	}
+	if S.Help == helpArchivePage() {
+		// the archive is a list: the arrows walk it and Enter opens a document
+		entries := game.G.LoreArchive()
+		if len(entries) == 0 {
+			return true
+		}
+		if S.Archive < 0 || S.Archive >= len(entries) {
+			S.Archive = 0
+		}
+		switch k {
+		case "ArrowUp":
+			S.Archive = (S.Archive + len(entries) - 1) % len(entries)
+		case "ArrowDown":
+			S.Archive = (S.Archive + 1) % len(entries)
+		case "Enter", " ":
+			S.LoreScroll = 0
+			game.G.ShowLore(entries[S.Archive].ID)
+		}
+		return true
+	}
+	switch k {
 	case "ArrowUp":
 		S.HelpScroll--
 	case "ArrowDown":
@@ -3408,6 +3530,73 @@ func wrapText(src string, width int) []string {
 		}
 	}
 	return out
+}
+
+// loreScreen is an archive document: a heading, a paragraph of text that wraps,
+// and a scroll marker when it runs past the window. It never blocks the game.
+func loreScreen(fb *render.FB) {
+	g := game.G
+	plate(fb, 6, 14, 310, 190, "")
+	fb.FillRect(8, 16, 308, 26, render.RGB(0x08131f))
+	fb.Text(clip(g.LoreTitle(), 42), 12, 19, ColYellow, 1)
+	const lineH = 10
+	const textTop = 32
+	visible := (186 - 6 - textTop) / lineH
+	rows := wrapText(strings.Join(g.LoreText(), " "), 48)
+	maxTop := len(rows) - visible
+	if maxTop < 0 {
+		maxTop = 0
+	}
+	if S.LoreScroll > maxTop {
+		S.LoreScroll = maxTop
+	}
+	if S.LoreScroll < 0 {
+		S.LoreScroll = 0
+	}
+	y := textTop
+	for i := S.LoreScroll; i < len(rows) && i < S.LoreScroll+visible; i++ {
+		fb.TextRaw(rows[i], 12, y, ColText, 1)
+		y += lineH
+	}
+	if maxTop > 0 {
+		fb.TextR(itoa(S.LoreScroll+1)+"/"+itoa(maxTop+1), 304, 19, ColDim, 1)
+		Hint = "UP/DOWN SCROLL   ESC CLOSE"
+	} else {
+		Hint = "ESC CLOSE"
+	}
+}
+
+func loreKey(k string) bool {
+	g := game.G
+	const lineH = 10
+	const textTop = 32
+	visible := (186 - 6 - textTop) / lineH
+	rows := len(wrapText(strings.Join(g.LoreText(), " "), 48))
+	maxTop := rows - visible
+	if maxTop < 0 {
+		maxTop = 0
+	}
+	switch k {
+	case "Escape", "Enter", " ":
+		S.LoreScroll = 0
+		g.EndLore()
+		return true
+	case "ArrowUp":
+		S.LoreScroll--
+	case "ArrowDown":
+		S.LoreScroll++
+	case "PageUp", "ArrowLeft":
+		S.LoreScroll -= visible
+	case "PageDown", "ArrowRight":
+		S.LoreScroll += visible
+	}
+	if S.LoreScroll < 0 {
+		S.LoreScroll = 0
+	}
+	if S.LoreScroll > maxTop {
+		S.LoreScroll = maxTop
+	}
+	return true
 }
 
 // talkScreen is the conversation: six lines of window, a scroll indicator and

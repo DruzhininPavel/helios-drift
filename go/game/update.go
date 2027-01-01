@@ -27,6 +27,10 @@ func (g *Game) Update(dt float64) {
 		return
 	case "docked":
 		g.Time += dt
+		// the scripted opening docked her: the prologue is next
+		if g.Scene != nil {
+			g.finishOpening()
+		}
 		return
 	case "hyper":
 		g.updateHyper(dt)
@@ -60,7 +64,7 @@ func (g *Game) Update(dt float64) {
 	w := g.World
 
 	// ---- flight controls / docking computer
-	if g.Autopilot && g.AutopilotPath != nil {
+	if g.Autopilot && g.AutopilotPath != nil && g.Scene == nil {
 		// a fight starts, the computer lets go: it is not a way out of one
 		if g.InCombat() {
 			g.Autopilot = false
@@ -68,7 +72,10 @@ func (g *Game) Update(dt float64) {
 			g.Message("DOCKING COMPUTER OFF - UNDER FIRE", "bad")
 		}
 	}
-	if g.Autopilot && g.AutopilotPath != nil {
+	if g.Scene != nil {
+		// the scripted opening: the ship flies herself for the length of the scene
+		g.driveOpening(dt)
+	} else if g.Autopilot && g.AutopilotPath != nil {
 		g.runAutopilot(dt)
 	} else {
 		axis := lang.Axis()
@@ -351,7 +358,7 @@ func (g *Game) updateEntities(dt float64) {
 		if e.Kind == "canister" || e.Kind == "capsule" || e.Kind == "plate" {
 			// a canister drifting past without a scoop fitted is a lesson worth
 			// teaching once, not a wall to be discovered by crashing into it
-			if !g.Cmd.Equip["fuelscoop"] && !g.hintedScoop {
+			if !g.Cmd.Equip["fuelscoop"] && !g.hintedScoop && g.Scene == nil {
 				if p.Pos.Sub(e.Pos).Len() < 320 {
 					g.hintedScoop = true
 					g.Message("FIT A FUEL SCOOP TO COLLECT CARGO", "info")
@@ -480,6 +487,10 @@ func (g *Game) updateEntities(dt float64) {
 		case "flee":
 			g.turnTowards(e, e.Pos.Sub(p.Pos).Norm(), dt)
 			e.Speed = e.MaxSpeed
+		case "hold":
+			// a ship of the scripted opening: she hangs where the script put her
+			// and turns to face the pilot; the script does the shooting
+			g.turnTowards(e, toPlayer.Norm(), dt)
 		case "police":
 			ax, ay := g.turnTowards(e, toPlayer.Norm(), dt)
 			if g.PoliceState == "hail" && g.Player.Speed <= g.InspectionSpeed() {
@@ -829,6 +840,8 @@ func (g *Game) NewGameMode(mode, name string) {
 	g.EscapeUsed = false
 	g.EnterSystem(0, "start", 9000, false)
 	g.State = "docked"
+	// the desk he starts behind is a berth like any other: the first docking
+	g.Cmd.Docks = 1
 	g.dockedAt()
 }
 
