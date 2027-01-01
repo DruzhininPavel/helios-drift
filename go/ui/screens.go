@@ -1857,7 +1857,7 @@ func contractsScreen(fb *render.FB) {
 		case "offer":
 			c := g.Offers[r.idx]
 			targetGal = c.Galaxy
-			label = g.ContractLabel(c)
+			label = contractRowLabel(g.ContractLabel(c))
 			if c.Taken {
 				mark = "*"
 				col = ColGreen
@@ -1877,7 +1877,7 @@ func contractsScreen(fb *render.FB) {
 		case "active":
 			c := g.Cmd.Contracts[r.idx]
 			targetGal = c.Galaxy
-			label = g.ContractLabel(c)
+			label = contractRowLabel(g.ContractLabel(c))
 			mark = "*"
 			col = ColGreen
 		}
@@ -1894,9 +1894,9 @@ func contractsScreen(fb *render.FB) {
 		} else {
 			label = clip(label, 45)
 		}
-		// a board row is built by the game ("COURIER FOOD x4 TO LAVE 1200 CR 5 DAYS")
-		// and drawn through the translator: TextRaw left the whole board English
-		fb.Text(label, 20, y, col, 1)
+		// the row is already in the pilot's language: the contract label goes
+		// through contractRowLabel, the private one through lang.T
+		fb.TextRaw(label, 20, y, col, 1)
 		if tag != "" {
 			fb.TextR(tag, 302, y, ColOrange, 1)
 		}
@@ -2704,7 +2704,7 @@ var helpPages = []helpPage{
 	{"DOCKING", []string{
 		"THE STATION HAS A SLOT IN ONE FACE.",
 		"FLY IN WITH THE NOSE POINTED AT IT.",
-		"KEEP BELOW 85% OF TOP SPEED: FASTER",
+		"KEEP BELOW 30% OF TOP SPEED: FASTER",
 		"AND YOU CRASH INTO THE STATION HULL.",
 		"",
 		"{DOCKING} HANDS THE LAST STRETCH TO THE",
@@ -3112,6 +3112,20 @@ var logFilters = []string{"ALL", "TRADE", "FIGHT", "JOBS", "TRAVEL", "DIARY"}
 // logDiaryTab is the index of the diary tab in logFilters.
 func logDiaryTab() int { return len(logFilters) - 1 }
 
+// contractRowLabel says a contract label in the pilot's language: the glue
+// words are translated one at a time, while the commodity and system names and
+// the numbers stay as they are. TranslateLine walked the row by prefixes and
+// stopped at the cargo name, leaving "IN LAVE 698 CR 8 DAYS" in English.
+func contractRowLabel(s string) string {
+	words := strings.Fields(s)
+	for i, w := range words {
+		if t := lang.T(w); t != w {
+			words[i] = t
+		}
+	}
+	return strings.Join(words, " ")
+}
+
 // logLine turns an entry into the sentence the player reads. The words are
 // translated one by one and the data (names, numbers) is left alone, so the
 // log reads in the player's language without a second copy of every line.
@@ -3131,11 +3145,11 @@ func logLine(e game.LogEntry) string {
 	case game.LogShip:
 		return lang.T("NEW SHIP") + " " + e.A
 	case game.LogJob:
-		return lang.T("CONTRACT") + " " + e.A
+		return lang.T("CONTRACT") + " " + contractRowLabel(e.A)
 	case game.LogDone:
-		return lang.T("PAID") + " " + e.A
+		return lang.T("PAID") + " " + contractRowLabel(e.A)
 	case game.LogFail:
-		return lang.T("FAILED") + " " + e.A
+		return lang.T("FAILED") + " " + contractRowLabel(e.A)
 	case game.LogJump:
 		return lang.T("JUMPED TO") + " " + e.A
 	case game.LogMine:

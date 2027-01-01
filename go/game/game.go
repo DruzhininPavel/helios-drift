@@ -1231,7 +1231,7 @@ func (g *Game) TryDock() bool {
 			normal := st.Mat.Col(2)
 			fwd := p.Mat.Col(2).Mul(-1)
 			align := fwd.Dot(normal.Mul(-1))
-			if align > 0.72 && p.Speed < g.Ship().Speed*0.85 {
+			if align > 0.72 && p.Speed < g.Ship().Speed*DockSpeedFrac {
 				g.Dock()
 				return true
 			}
@@ -1428,6 +1428,11 @@ func (g *Game) FuelCap() float64 {
 // take over: fly the approach yourself, then hand it the last stretch.
 const DockRange = 8000.0
 
+// DockSpeedFrac is the fastest the hull may cross the mouth: under a third of
+// top speed. It used to be 85%, which was nearly full throttle and left no room
+// to line the slot up; the docking computer keeps under the same number.
+const DockSpeedFrac = 0.30
+
 // DockGate is the point outside the mouth a pilot aims for before handing the
 // ship over: on the axis, clear of the hull.
 func (g *Game) DockGate() (render.Vec3, bool) {
@@ -1515,8 +1520,19 @@ func (g *Game) runAutopilot(dt float64) {
 		)
 	}
 	speed := old.Sub(p.Pos).Len() / math.Max(dt, 0.0001)
-	if max := g.Ship().Speed; speed > max {
-		speed = max
+	// close to the hull the computer keeps the ship under the docking limit,
+	// the same one a pilot has to hold by hand: the approach then ends slow
+	// enough for the slot instead of bringing the hull in at full throttle
+	limit := g.Ship().Speed * DockSpeedFrac * 0.9
+	switch {
+	case p.Pos.Sub(st.Pos).Len() < StationSize*3:
+		if speed > limit {
+			speed = limit
+		}
+	default:
+		if max := g.Ship().Speed; speed > max {
+			speed = max
+		}
 	}
 	p.Speed = speed
 	target := render.LookMatrix(normal.Mul(-1))

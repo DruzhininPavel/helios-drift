@@ -213,10 +213,20 @@ func (g *Game) Update(dt float64) {
 					return
 				}
 			} else if dst < StationSize*1.02 && !g.Autopilot {
-				// the computer is flying: it does not put the ship into the hull
-				g.LastDamageReason = "CRASHED INTO THE STATION"
-				g.PlayerDeath()
-				return
+				// the hull is solid, but only a fast hit is fatal: a slow touch
+				// bumps the ship off instead of killing the pilot. Handing the
+				// ship back from the computer right at the hull used to be a
+				// death sentence at any speed
+				if p.Speed > g.Ship().Speed*0.15 {
+					g.LastDamageReason = "CRASHED INTO THE STATION"
+					g.PlayerDeath()
+					return
+				}
+				out := p.Pos.Sub(st.Pos)
+				if out.Len() > 1e-6 {
+					p.Pos = st.Pos.Add(out.Norm().Mul(StationSize * 1.03))
+				}
+				p.Speed = 0
 			}
 		} else if g.TryDock() {
 			return

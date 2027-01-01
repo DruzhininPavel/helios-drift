@@ -344,7 +344,7 @@ func (t *Trader) dockRun(g *game.Game, st *game.Entity) game.InputState {
 	aimPoint := st.Pos.Add(normal.Mul(along))
 
 	// slower the further off the axis the ship still is
-	cap := max * clamp(lateral/220, 0.10, 0.35)
+	cap := max * clamp(lateral/220, 0.10, game.DockSpeedFrac)
 	if lateral < 45 {
 		cap = max * 0.12
 	}

@@ -89,6 +89,30 @@ func TestHandbookHighlightsTheKeys(t *testing.T) {
 	}
 }
 
+// Board rows say their glue in Russian: TranslateLine used to stop at the cargo
+// name and leave the tail of the row in English ("IN LAVE 698 CR 8 DAYS").
+func TestContractRowsSpeakRussian(t *testing.T) {
+	lang.Set("ru")
+	defer lang.Set("ru")
+	g := game.New()
+	g.NewGame("ROW")
+	cases := []game.Contract{
+		{Kind: game.ContractCourier, Good: 0, Qty: 4, Pay: 1200, Due: 65},
+		{Kind: game.ContractSmuggle, Good: 2, Qty: 3, Pay: 2400, Due: 65},
+		{Kind: game.ContractPassenger, Qty: 5, Pay: 1500, Due: 65},
+		{Kind: game.ContractMail, Qty: 3, Pay: 900, Due: 65},
+		{Kind: game.ContractBounty, Qty: 3, Pay: 1800, Due: 65},
+	}
+	for _, c := range cases {
+		row := contractRowLabel(g.ContractLabel(c))
+		for _, bad := range []string{" TO ", " IN ", " DAYS", "COURIER", "SMUGGLE", "BOUNTY ", "MAIL ", "PASSENGERS"} {
+			if strings.Contains(row, bad) {
+				t.Errorf("%s row still says %q: %q", c.Kind, bad, row)
+			}
+		}
+	}
+}
+
 // Every board contract says what it pays in the briefing, not only in the row:
 // the private order had a pay line and the rest did not.
 func TestEveryContractBriefingHasPay(t *testing.T) {

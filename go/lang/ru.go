@@ -1267,8 +1267,12 @@ var ru = map[string]string{
 	"ENOUGH CREDIT FOR TWO JUMPS. THE DEBT IS NOT GOING ANYWHERE.":                                                                                       "КРЕДИТОВ ХВАТИТ НА ДВА ПРЫЖКА. ДОЛГ НИКУДА НЕ ДЕНЕТСЯ.",
 	"THIS IS THE STATION YOU LIMPED TO. THERE ARE EIGHTEEN LEFT IN THE SECTOR. THERE WERE EIGHTY.":                                                       "ЭТО СТАНЦИЯ, КУДА ТЫ ДОТЯНУЛ. В СЕКТОРЕ ИХ ОСТАЛОСЬ ВОСЕМНАДЦАТЬ, БЫЛО ВОСЕМЬДЕСЯТ.",
 
-	"KEEP BELOW 85% OF TOP SPEED: FASTER":    "ДЕРЖИ СКОРОСТЬ НИЖЕ 85% ОТ МАКСИМАЛЬНОЙ:",
+	"KEEP BELOW 30% OF TOP SPEED: FASTER":    "ДЕРЖИ СКОРОСТЬ НИЖЕ 30% ОТ МАКСИМАЛЬНОЙ:",
 	"AND YOU CRASH INTO THE STATION HULL.":   "БЫСТРЕЕ - И ВРЕЖЕШЬСЯ В КОРПУС СТАНЦИИ.",
 	"TRADING":                                "ТОРГОВЛЯ",
 	"OUT WITH THE JUMP: ONE JUMP PER DRIVE.": "С ЭТИМ ПРЫЖКОМ: ОДИН ПРЫЖОК НА ПРИВОД.",
+
+	"SMUGGLE": "КОНТРАБАНДА",
+	"TO":      "В",
+	"IN":      "В",
 }
