@@ -2903,9 +2903,10 @@ func helpScreen(fb *render.FB) {
 		y0 := top + (span-thumb)*S.HelpScroll/maxTop
 		fb.FillRect(300, y0, 303, y0+thumb, ColDim)
 	}
-	// page marks
-	for i := 0; i < len(helpPages)+1; i++ {
-		x := 140 + i*12
+	// page marks, centred: the block is dots*12-6 wide
+	dots := len(helpPages) + 1
+	for i := 0; i < dots; i++ {
+		x := 160 - (dots*12-6)/2 + i*12
 		c := render.RGB(0x25405a)
 		if i == page {
 			c = ColYellow
@@ -2976,8 +2977,9 @@ func archiveScreen(fb *render.FB) {
 		fb.FillRect(300, y0, 303, y0+thumb, ColDim)
 	}
 	// page marks: the archive is the page after the topics
-	for i := 0; i < len(helpPages)+1; i++ {
-		x := 140 + i*12
+	dots := len(helpPages) + 1
+	for i := 0; i < dots; i++ {
+		x := 160 - (dots*12-6)/2 + i*12
 		c := render.RGB(0x25405a)
 		if i == helpArchivePage() {
 			c = ColYellow
@@ -3536,7 +3538,8 @@ func wrapText(src string, width int) []string {
 // and a scroll marker when it runs past the window. It never blocks the game.
 func loreScreen(fb *render.FB) {
 	g := game.G
-	plate(fb, 6, 14, 310, 190, "")
+	// 5 and 310, not 6: a 310 wide plate at 6 sits two pixels off centre
+	plate(fb, 5, 14, 310, 190, "")
 	fb.FillRect(8, 16, 308, 26, render.RGB(0x08131f))
 	fb.Text(clip(g.LoreTitle(), 42), 12, 19, ColYellow, 1)
 	const lineH = 10

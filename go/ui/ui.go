@@ -728,7 +728,12 @@ func reticle(fb *render.FB, cam *render.Camera) {
 	fb.HLine(x1-l, x1, y1, col)
 	fb.VLine(x1, y1-l, y1, col)
 	label := best.Type + " " + itoa(int(depth))
-	fb.Text(label, int(bs.X)-render.TextWidth(label, 1)/2, y1+3, render.Color("red", 3), 1)
+	lx := int(bs.X) - render.TextWidth(label, 1)/2
+	ly := y1 + 3
+	// a dark strip behind the label: over a planet or a star a red label on a
+	// bright disc was unreadable
+	fb.FillRect(lx-2, ly-1, lx+render.TextWidth(label, 1)+1, ly+7, render.RGB(0x050b12))
+	fb.Text(label, lx, ly, render.Color("red", 3), 1)
 }
 
 // cockpitStyle is one ship's canopy seen from the pilot's seat. The numbers
